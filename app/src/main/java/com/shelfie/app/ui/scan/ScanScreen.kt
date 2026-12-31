@@ -9,6 +9,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -79,7 +81,7 @@ import com.shelfie.app.ui.components.BookCoverThumbnail
 import java.io.File
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ScanScreen(viewModel: ScanViewModel, onOpenSettings: () -> Unit, onBooksImported: () -> Unit) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -173,6 +175,7 @@ fun ScanScreen(viewModel: ScanViewModel, onOpenSettings: () -> Unit, onBooksImpo
                                     )
                                 },
                                 enabled = !state.isScanning,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Icon(
@@ -201,6 +204,7 @@ fun ScanScreen(viewModel: ScanViewModel, onOpenSettings: () -> Unit, onBooksImpo
                                     }
                                 },
                                 enabled = !state.isScanning,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Icon(
@@ -233,18 +237,23 @@ fun ScanScreen(viewModel: ScanViewModel, onOpenSettings: () -> Unit, onBooksImpo
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 text = stringResource(R.string.scan_selected_photos_count, state.selectedPhotos.size),
-                                style = MaterialTheme.typography.titleMedium
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.weight(1f)
                             )
                             TextButton(
                                 onClick = viewModel::clearPhotos,
                                 enabled = !state.isScanning
                             ) {
-                                Text(stringResource(R.string.scan_clear_photos))
+                                Text(
+                                    text = stringResource(R.string.scan_clear_photos),
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
                             }
                         }
 
@@ -390,22 +399,39 @@ fun ScanScreen(viewModel: ScanViewModel, onOpenSettings: () -> Unit, onBooksImpo
             if (state.candidates.isNotEmpty()) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
+                        Text(
+                            text = stringResource(R.string.scan_results_header, state.candidates.size),
+                            style = MaterialTheme.typography.titleLarge,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text(
-                                text = stringResource(R.string.scan_results_header, state.candidates.size),
-                                style = MaterialTheme.typography.titleLarge
-                            )
-                            Row {
-                                TextButton(onClick = viewModel::selectAllNewCandidates) {
-                                    Text(stringResource(R.string.scan_select_all_new))
-                                }
-                                TextButton(onClick = viewModel::deselectAllCandidates) {
-                                    Text(stringResource(R.string.scan_deselect_all))
-                                }
+                            OutlinedButton(
+                                onClick = viewModel::selectAllNewCandidates,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier.height(34.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.scan_select_all_new),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                            TextButton(
+                                onClick = viewModel::deselectAllCandidates,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier.height(34.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.scan_deselect_all),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
                             }
                         }
 
@@ -413,6 +439,7 @@ fun ScanScreen(viewModel: ScanViewModel, onOpenSettings: () -> Unit, onBooksImpo
                             value = state.batchShelfLabel,
                             onValueChange = viewModel::updateBatchShelfLabel,
                             label = { Text(stringResource(R.string.scan_batch_shelf_label)) },
+                            placeholder = { Text(stringResource(R.string.scan_batch_shelf_placeholder)) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -491,6 +518,7 @@ private fun EngineStatusBanner(scanMode: ScanMode, hasGeminiKey: Boolean, onConf
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DetectedCandidateCard(
     candidate: BookCandidate,
@@ -539,9 +567,10 @@ private fun DetectedCandidateCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(4.dp))
-                Row(
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically
                 ) {
                     val sourceRes =
                         when (candidate.source) {
@@ -557,13 +586,17 @@ private fun DetectedCandidateCard(
                             text = stringResource(sourceRes),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            maxLines = 1,
+                            softWrap = false,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                         )
                     }
                     Text(
                         text = stringResource(R.string.scan_confidence_percent, (candidate.confidence * 100).toInt()),
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
                 if (candidate.alreadyInLibrary) {

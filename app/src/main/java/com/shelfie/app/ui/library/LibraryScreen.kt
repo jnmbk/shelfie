@@ -4,6 +4,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -62,7 +64,7 @@ import com.shelfie.app.domain.model.BookStatus
 import com.shelfie.app.ui.components.BookCoverThumbnail
 import com.shelfie.app.ui.components.EmptyStateView
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun LibraryScreen(viewModel: LibraryViewModel, onBookClick: (Long) -> Unit, onNavigateToScan: () -> Unit) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -212,24 +214,43 @@ fun LibraryScreen(viewModel: LibraryViewModel, onBookClick: (Long) -> Unit, onNa
                     }
 
                     item {
-                        Row(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             FilterChip(
                                 selected = state.filter == LibraryFilter.ALL,
                                 onClick = { viewModel.onFilterChange(LibraryFilter.ALL) },
-                                label = { Text(stringResource(R.string.library_filter_all)) }
+                                label = {
+                                    Text(
+                                        text = stringResource(R.string.library_filter_all),
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
                             )
                             FilterChip(
                                 selected = state.filter == LibraryFilter.OWNED,
                                 onClick = { viewModel.onFilterChange(LibraryFilter.OWNED) },
-                                label = { Text(stringResource(R.string.library_filter_owned)) }
+                                label = {
+                                    Text(
+                                        text = stringResource(R.string.library_filter_owned),
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
                             )
                             FilterChip(
                                 selected = state.filter == LibraryFilter.WISHLIST,
                                 onClick = { viewModel.onFilterChange(LibraryFilter.WISHLIST) },
-                                label = { Text(stringResource(R.string.library_filter_wishlist)) }
+                                label = {
+                                    Text(
+                                        text = stringResource(R.string.library_filter_wishlist),
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
                             )
                         }
                     }
@@ -338,6 +359,7 @@ private fun StatCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LibraryBookCard(book: Book, onClick: () -> Unit) {
     Card(
@@ -381,16 +403,19 @@ private fun LibraryBookCard(book: Book, onClick: () -> Unit) {
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(6.dp))
-                Row(
+                FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically
                 ) {
                     StatusBadge(status = book.status)
                     book.publishedYear?.let { year ->
                         Text(
                             text = year.toString(),
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                     book.shelfLabel?.let { shelf ->

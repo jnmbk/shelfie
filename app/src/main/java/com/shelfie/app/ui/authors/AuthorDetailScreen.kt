@@ -2,6 +2,8 @@ package com.shelfie.app.ui.authors
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -53,7 +55,7 @@ import com.shelfie.app.domain.model.AuthorWork
 import com.shelfie.app.domain.model.WorkOwnership
 import com.shelfie.app.ui.components.BookCoverThumbnail
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun AuthorDetailScreen(viewModel: AuthorDetailViewModel, onNavigateBack: () -> Unit) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -145,24 +147,43 @@ fun AuthorDetailScreen(viewModel: AuthorDetailViewModel, onNavigateBack: () -> U
             }
 
             item {
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     FilterChip(
                         selected = state.filter == AuthorWorksFilter.ALL,
                         onClick = { viewModel.onFilterChange(AuthorWorksFilter.ALL) },
-                        label = { Text(stringResource(R.string.author_detail_filter_all, state.allWorks.size)) }
+                        label = {
+                            Text(
+                                text = stringResource(R.string.author_detail_filter_all, state.allWorks.size),
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     )
                     FilterChip(
                         selected = state.filter == AuthorWorksFilter.MISSING,
                         onClick = { viewModel.onFilterChange(AuthorWorksFilter.MISSING) },
-                        label = { Text(stringResource(R.string.author_detail_filter_missing, state.missingCount)) }
+                        label = {
+                            Text(
+                                text = stringResource(R.string.author_detail_filter_missing, state.missingCount),
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     )
                     FilterChip(
                         selected = state.filter == AuthorWorksFilter.OWNED,
                         onClick = { viewModel.onFilterChange(AuthorWorksFilter.OWNED) },
-                        label = { Text(stringResource(R.string.author_detail_filter_owned, state.ownedCount)) }
+                        label = {
+                            Text(
+                                text = stringResource(R.string.author_detail_filter_owned, state.ownedCount),
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     )
                 }
             }
@@ -276,6 +297,7 @@ private fun AuthorStatPill(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AuthorWorkCard(work: AuthorWork, onMarkOwned: () -> Unit, onToggleWishlist: () -> Unit) {
     Card(
@@ -303,7 +325,7 @@ private fun AuthorWorkCard(work: AuthorWork, onMarkOwned: () -> Unit, onToggleWi
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.Top
                 ) {
                     Text(
                         text = work.title,
@@ -327,7 +349,10 @@ private fun AuthorWorkCard(work: AuthorWork, onMarkOwned: () -> Unit, onToggleWi
 
                 if (work.ownership != WorkOwnership.OWNED) {
                     Spacer(modifier = Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         FilledTonalButton(
                             onClick = onMarkOwned,
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
@@ -341,7 +366,9 @@ private fun AuthorWorkCard(work: AuthorWork, onMarkOwned: () -> Unit, onToggleWi
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 text = stringResource(R.string.author_detail_add_owned),
-                                style = MaterialTheme.typography.labelMedium
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                         OutlinedButton(
@@ -371,7 +398,9 @@ private fun AuthorWorkCard(work: AuthorWork, onMarkOwned: () -> Unit, onToggleWi
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 text = stringResource(R.string.author_detail_add_wishlist),
-                                style = MaterialTheme.typography.labelMedium
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
