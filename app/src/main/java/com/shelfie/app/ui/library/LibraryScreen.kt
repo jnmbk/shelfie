@@ -405,17 +405,20 @@ private fun LibraryBookCard(book: Book, onClick: () -> Unit) {
                 Spacer(modifier = Modifier.height(6.dp))
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    itemVerticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    StatusBadge(status = book.status)
+                    StatusBadge(
+                        status = book.status,
+                        modifier = Modifier.align(Alignment.CenterVertically)
+                    )
                     book.publishedYear?.let { year ->
                         Text(
                             text = year.toString(),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
-                            softWrap = false
+                            softWrap = false,
+                            modifier = Modifier.align(Alignment.CenterVertically)
                         )
                     }
                     book.shelfLabel?.let { shelf ->
@@ -429,7 +432,10 @@ private fun LibraryBookCard(book: Book, onClick: () -> Unit) {
                                     style = MaterialTheme.typography.labelSmall
                                 )
                             },
-                            modifier = Modifier.height(26.dp)
+                            modifier =
+                            Modifier
+                                .height(26.dp)
+                                .align(Alignment.CenterVertically)
                         )
                     }
                 }
@@ -439,9 +445,10 @@ private fun LibraryBookCard(book: Book, onClick: () -> Unit) {
 }
 
 @Composable
-private fun StatusBadge(status: BookStatus) {
+private fun StatusBadge(status: BookStatus, modifier: Modifier = Modifier) {
     val isOwned = status == BookStatus.OWNED
     Surface(
+        modifier = modifier,
         color =
         if (isOwned) {
             MaterialTheme.colorScheme.secondaryContainer
