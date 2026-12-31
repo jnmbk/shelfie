@@ -10,7 +10,8 @@ data class OcrBlock(
     val top: Int = 0,
     val right: Int = 0,
     val bottom: Int = 0,
-    val rotationDegrees: Int = 0
+    val rotationDegrees: Int = 0,
+    val dominantSpineRgb: Int? = null
 ) {
     val width: Int get() = max(1, right - left)
     val height: Int get() = max(1, bottom - top)
@@ -22,7 +23,8 @@ data class RawSpineCandidate(
     val authorHint: String? = null,
     val isbn: String? = null,
     val rawText: String,
-    val confidence: Float = 0.65f
+    val confidence: Float = 0.65f,
+    val dominantSpineRgb: Int? = null
 )
 
 object SpineCandidateExtractor {
@@ -204,12 +206,18 @@ object SpineCandidateExtractor {
                 else -> 0.55f
             }
 
+        val representativeSpineRgb =
+            cluster
+                .sortedByDescending { it.width * it.height }
+                .firstNotNullOfOrNull { it.dominantSpineRgb }
+
         return RawSpineCandidate(
             queryTitle = queryTitle.take(120),
             authorHint = authorHint?.take(80),
             isbn = isbn,
             rawText = joinedRaw.take(200),
-            confidence = confidence
+            confidence = confidence,
+            dominantSpineRgb = representativeSpineRgb
         )
     }
 

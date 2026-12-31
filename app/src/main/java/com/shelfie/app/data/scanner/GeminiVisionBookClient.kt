@@ -1,6 +1,7 @@
 package com.shelfie.app.data.scanner
 
 import android.util.Base64
+import com.shelfie.app.domain.matching.ColorSimilarity
 import com.shelfie.app.domain.matching.TextNormalizer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -16,7 +17,8 @@ data class GeminiDetectedBook(
     val title: String,
     val author: String = "",
     val isbn: String? = null,
-    val confidence: Float = 0.88f
+    val confidence: Float = 0.88f,
+    val dominantSpineRgb: Int? = null
 )
 
 @Serializable
@@ -57,7 +59,8 @@ private data class GeminiBookPayload(
     val title: String = "",
     val author: String = "",
     val isbn: String? = null,
-    val confidence: Float = 0.88f
+    val confidence: Float = 0.88f,
+    val spineColorHex: String? = null
 )
 
 @Serializable
@@ -165,7 +168,8 @@ class GeminiVisionBookClient(
                 title = title,
                 author = payload.author.trim(),
                 isbn = TextNormalizer.normalizeIsbn(payload.isbn),
-                confidence = payload.confidence.coerceIn(0.1f, 1.0f)
+                confidence = payload.confidence.coerceIn(0.1f, 1.0f),
+                dominantSpineRgb = ColorSimilarity.parseHexRgb(payload.spineColorHex)
             )
         }
     }
@@ -180,6 +184,7 @@ class GeminiVisionBookClient(
             You are analyzing a photo of a personal bookshelf or stack of books.
             Identify every clearly readable book spine or book cover in the image (including vertical, rotated, Turkish, English, or any other language titles).
             Do not invent books that are unreadable or blurry. Exclude publisher names from the title field.
+            Also include the dominant background hex color of each book's spine or cover as "spineColorHex" (e.g. "#8C3B2B").
             Return strict JSON with this exact schema:
             {
               "books": [
@@ -187,7 +192,8 @@ class GeminiVisionBookClient(
                   "title": "Exact Book Title",
                   "author": "Author Full Name or empty string if unknown",
                   "isbn": "ISBN if visible else null",
-                  "confidence": 0.92
+                  "confidence": 0.92,
+                  "spineColorHex": "#8C3B2B"
                 }
               ]
             }

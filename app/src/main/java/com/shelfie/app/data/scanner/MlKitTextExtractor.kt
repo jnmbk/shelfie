@@ -33,6 +33,18 @@ class MlKitTextExtractor {
                 val visionText = recognizer.process(inputImage).await()
                 for (block in visionText.textBlocks) {
                     val box = block.boundingBox
+                    val sampledRgb =
+                        box?.let { rect ->
+                            val padX = (rect.width() * 0.18f).toInt().coerceAtLeast(6)
+                            val padY = (rect.height() * 0.25f).toInt().coerceAtLeast(6)
+                            BookCoverColorSampler.sampleDominantRgbFromBitmap(
+                                bitmap = targetBitmap,
+                                left = rect.left - padX,
+                                top = rect.top - padY,
+                                right = rect.right + padX,
+                                bottom = rect.bottom + padY
+                            )
+                        }
                     allBlocks.add(
                         OcrBlock(
                             text = block.text,
@@ -40,7 +52,8 @@ class MlKitTextExtractor {
                             top = box?.top ?: 0,
                             right = box?.right ?: 0,
                             bottom = box?.bottom ?: 0,
-                            rotationDegrees = degrees
+                            rotationDegrees = degrees,
+                            dominantSpineRgb = sampledRgb
                         )
                     )
                 }

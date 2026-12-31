@@ -6,11 +6,15 @@ import android.net.Uri
 import com.shelfie.app.data.local.UserPreferences
 import com.shelfie.app.data.remote.BookCatalogService
 import com.shelfie.app.domain.matching.AuthorBibliographyMatcher
+import com.shelfie.app.domain.matching.FuzzyBookMatcher
+import com.shelfie.app.domain.matching.ScoredCatalogMatch
+import com.shelfie.app.domain.matching.TextNormalizer
 import com.shelfie.app.domain.model.Book
 import com.shelfie.app.domain.model.BookCandidate
 import com.shelfie.app.domain.model.CatalogBook
 import com.shelfie.app.domain.model.RecognitionSource
 import com.shelfie.app.domain.model.ScanMode
+import kotlin.math.max
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -33,7 +37,8 @@ class ShelfPhotoScanner(
     private val context: Context,
     private val mlKitTextExtractor: MlKitTextExtractor,
     private val geminiVisionBookClient: GeminiVisionBookClient,
-    private val catalogService: BookCatalogService
+    private val catalogService: BookCatalogService,
+    private val coverColorSampler: BookCoverColorSampler? = null
 ) {
     suspend fun scanPhotos(
         photoUris: List<Uri>,
@@ -146,7 +151,8 @@ class ShelfPhotoScanner(
                         authorHint = item.author.takeIf { it.isNotBlank() },
                         isbn = item.isbn,
                         rawText = "${item.title} ${item.author}".trim(),
-                        confidence = item.confidence,
+                        baseConfidence = item.confidence,
+                        spineRgb = item.dominantSpineRgb,
                         source = RecognitionSource.GEMINI_VISION,
                         photoIndex = photoIndex
                     )
@@ -188,14 +194,16 @@ class ShelfPhotoScanner(
                     authorHint = spine.authorHint,
                     isbn = spine.isbn,
                     rawText = spine.rawText,
-                    confidence = spine.confidence,
+                    baseConfidence = spine.confidence,
+                    spineRgb = spine.dominantSpineRgb,
                     source = RecognitionSource.ML_KIT_OCR,
                     photoIndex = photoIndex
                 )
-            val hasCatalogMatch = !enriched.coverUrl.isNullOrBlank() ||
-                !enriched.workKey.isNullOrBlank() ||
-                !enriched.isbn.isNullOrBlank() ||
-                enriched.author.isNotBlank()
+            val hasCatalogMatch =
+                !enriched.coverUrl.isNullOrBlank() ||
+                    !enriched.workKey.isNullOrBlank() ||
+                    !enriched.isbn.isNullOrBlank() ||
+                    enriched.author.isNotBlank()
             if (hasCatalogMatch || spine.queryTitle.length >= 5) {
                 resolved.add(enriched)
             }
@@ -208,35 +216,37 @@ class ShelfPhotoScanner(
         authorHint: String?,
         isbn: String?,
         rawText: String,
-        confidence: Float,
+        baseConfidence: Float,
+        spineRgb: Int?,
         source: RecognitionSource,
         photoIndex: Int
     ): BookCandidate {
-        val catalogMatch: CatalogBook? =
+        val scoredMatch =
             runCatching {
-                when {
-                    !isbn.isNullOrBlank() -> {
-                        catalogService.searchByIsbn(isbn)
-                            ?: catalogService.searchBooks(title, authorHint, limit = 3).firstOrNull()
-                    }
-                    else -> {
-                        val matches = catalogService.searchBooks(title, authorHint, limit = 5)
-                        pickBestCatalogMatch(title, matches)
-                    }
-                }
+                findBestFuzzyCatalogMatch(
+                    title = title,
+                    authorHint = authorHint,
+                    isbn = isbn,
+                    spineRgb = spineRgb
+                )
             }.getOrNull()
 
-        return if (catalogMatch != null) {
+        return if (scoredMatch != null) {
+            val matchedBook = scoredMatch.book
+            val blendedConfidence =
+                (0.45f * baseConfidence + 0.55f * scoredMatch.totalScore)
+                    .coerceIn(0.45f, 0.99f)
             BookCandidate(
-                title = catalogMatch.title,
-                author = catalogMatch.author.ifBlank { authorHint.orEmpty() },
-                authorKey = catalogMatch.authorKey,
-                workKey = catalogMatch.workKey,
-                isbn = catalogMatch.isbn ?: isbn,
-                publishedYear = catalogMatch.publishedYear,
-                coverUrl = catalogMatch.coverUrl,
-                description = catalogMatch.description,
-                confidence = (confidence + 0.12f).coerceAtMost(0.99f),
+                title = matchedBook.title,
+                author = matchedBook.author.ifBlank { authorHint.orEmpty() },
+                authorKey = matchedBook.authorKey,
+                workKey = matchedBook.workKey,
+                isbn = matchedBook.isbn ?: isbn,
+                publishedYear = matchedBook.publishedYear,
+                coverUrl = matchedBook.coverUrl,
+                description = matchedBook.description,
+                confidence = max(blendedConfidence, scoredMatch.totalScore.coerceAtMost(0.99f)),
+                colorMatchScore = scoredMatch.colorScore,
                 source = source,
                 rawExtractedText = rawText,
                 sourcePhotoIndex = photoIndex
@@ -246,7 +256,7 @@ class ShelfPhotoScanner(
                 title = title,
                 author = authorHint.orEmpty(),
                 isbn = isbn,
-                confidence = (confidence - 0.15f).coerceAtLeast(0.30f),
+                confidence = (baseConfidence - 0.15f).coerceAtLeast(0.30f),
                 source = source,
                 rawExtractedText = rawText,
                 sourcePhotoIndex = photoIndex
@@ -254,10 +264,91 @@ class ShelfPhotoScanner(
         }
     }
 
-    private fun pickBestCatalogMatch(queryTitle: String, matches: List<CatalogBook>): CatalogBook? {
-        if (matches.isEmpty()) return null
-        return matches.firstOrNull { AuthorBibliographyMatcher.titlesMatch(queryTitle, it.title) }
-            ?: matches.firstOrNull { it.author.isNotBlank() }
-            ?: matches.first()
+    private suspend fun findBestFuzzyCatalogMatch(
+        title: String,
+        authorHint: String?,
+        isbn: String?,
+        spineRgb: Int?
+    ): ScoredCatalogMatch? {
+        val pooledBooks = mutableListOf<CatalogBook>()
+        val seenKeys = mutableSetOf<String>()
+
+        fun addAllUnique(books: List<CatalogBook>) {
+            for (book in books) {
+                val key =
+                    "${TextNormalizer.normalizeTitle(
+                        book.title
+                    )}|${TextNormalizer.normalizeAuthor(book.author)}|${book.coverUrl.orEmpty()}"
+                if (seenKeys.add(key)) {
+                    pooledBooks.add(book)
+                }
+            }
+        }
+
+        if (!isbn.isNullOrBlank()) {
+            catalogService.searchByIsbn(isbn)?.let { addAllUnique(listOf(it)) }
+        }
+
+        val searchQueries = FuzzyBookMatcher.generateSearchQueries(title, authorHint)
+        for (searchQuery in searchQueries) {
+            val found = catalogService.searchBooks(searchQuery.query, searchQuery.authorHint, limit = 8)
+            addAllUnique(found)
+
+            val preliminaryBest =
+                FuzzyBookMatcher
+                    .rankCandidates(
+                        queryTitle = title,
+                        authorHint = authorHint,
+                        queryIsbn = isbn,
+                        spineRgb = null,
+                        candidates = pooledBooks
+                    ).firstOrNull()
+
+            if (preliminaryBest != null && preliminaryBest.titleScore >= FuzzyBookMatcher.HIGH_CONFIDENCE_TEXT_SCORE) {
+                break
+            }
+            if (pooledBooks.size >= 12) break
+        }
+
+        if (pooledBooks.isEmpty()) return null
+
+        val textRanked =
+            FuzzyBookMatcher.rankCandidates(
+                queryTitle = title,
+                authorHint = authorHint,
+                queryIsbn = isbn,
+                spineRgb = null,
+                candidates = pooledBooks
+            )
+
+        val topForColorCheck =
+            textRanked
+                .filter { it.titleScore >= 0.35f }
+                .take(5)
+
+        val coverRgbByUrl =
+            if (spineRgb != null && coverColorSampler != null && topForColorCheck.isNotEmpty()) {
+                val coverUrls = topForColorCheck.mapNotNull { it.book.coverUrl }
+                coverColorSampler.fetchCoverColors(coverUrls)
+            } else {
+                emptyMap()
+            }
+
+        val finalRanked =
+            if (coverRgbByUrl.isNotEmpty()) {
+                FuzzyBookMatcher.rankCandidates(
+                    queryTitle = title,
+                    authorHint = authorHint,
+                    queryIsbn = isbn,
+                    spineRgb = spineRgb,
+                    candidates = topForColorCheck.map { it.book },
+                    coverRgbByUrl = coverRgbByUrl
+                )
+            } else {
+                textRanked
+            }
+
+        val best = finalRanked.firstOrNull() ?: return null
+        return best.takeIf { it.titleScore >= FuzzyBookMatcher.MIN_ACCEPTABLE_TITLE_SCORE }
     }
 }

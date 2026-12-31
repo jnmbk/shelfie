@@ -8,6 +8,7 @@ import com.shelfie.app.data.remote.CombinedBookCatalogService
 import com.shelfie.app.data.remote.GoogleBooksClient
 import com.shelfie.app.data.remote.OpenLibraryClient
 import com.shelfie.app.data.repository.LibraryRepository
+import com.shelfie.app.data.scanner.BookCoverColorSampler
 import com.shelfie.app.data.scanner.GeminiVisionBookClient
 import com.shelfie.app.data.scanner.MlKitTextExtractor
 import com.shelfie.app.data.scanner.ShelfPhotoScanner
@@ -55,12 +56,14 @@ class AppContainer(context: Context) {
 
     private val mlKitTextExtractor = MlKitTextExtractor()
     private val geminiVisionBookClient = GeminiVisionBookClient(httpClient = httpClient, json = json)
+    private val bookCoverColorSampler = BookCoverColorSampler(httpClient = httpClient)
 
     val shelfPhotoScanner: ShelfPhotoScanner =
         ShelfPhotoScanner(
             context = appContext,
             mlKitTextExtractor = mlKitTextExtractor,
             geminiVisionBookClient = geminiVisionBookClient,
-            catalogService = catalogService
+            catalogService = catalogService,
+            coverColorSampler = bookCoverColorSampler
         )
 }
