@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  android:width="108dp"
+  android:height="108dp"
+  android:viewportWidth="108"
+  android:viewportHeight="108">
+  <!-- Shelf plank -->
+  <path
+    android:fillColor="#FBF6EE"
+    android:pathData="M24,74h60v5h-60z" />
+  <!-- Left book spine -->
+  <path
+    android:fillColor="#F3DFC1"
+    android:pathData="M28,34h12v38h-12z" />
+  <path
+    android:fillColor="#D99B66"
+    android:pathData="M30,40h8v3h-8z" />
+  <!-- Middle book spine -->
+  <path
+    android:fillColor="#FFF8F0"
+    android:pathData="M43,29h14v43h-14z" />
+  <path
+    android:fillColor="#8C3B2B"
+    android:pathData="M46,36h8v3h-8z" />
+  <path
+    android:fillColor="#8C3B2B"
+    android:pathData="M46,42h8v2h-8z" />
+  <!-- Leaning right book spine -->
+  <path
+    android:fillColor="#E9C79B"
+    android:pathData="M61,35L73,32L81,69L69,72Z" />
+</vector>

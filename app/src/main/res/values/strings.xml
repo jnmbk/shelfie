@@ -1,0 +1,168 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="app_name">Shelfie</string>
+
+  <!-- Bottom Navigation -->
+  <string name="nav_library">Library</string>
+  <string name="nav_scan">Scan</string>
+  <string name="nav_authors">Authors</string>
+  <string name="nav_settings">Settings</string>
+
+  <!-- Common Actions -->
+  <string name="action_add">Add</string>
+  <string name="action_save">Save</string>
+  <string name="action_cancel">Cancel</string>
+  <string name="action_delete">Delete</string>
+  <string name="action_edit">Edit</string>
+  <string name="action_refresh">Refresh</string>
+  <string name="action_back">Back</string>
+  <string name="action_clear">Clear</string>
+  <string name="action_search">Search</string>
+  <string name="action_remove">Remove</string>
+
+  <!-- Library Screen -->
+  <string name="library_title">My Library</string>
+  <string name="library_search_placeholder">Search title, author, shelf, ISBN…</string>
+  <string name="library_stat_owned">Books Owned</string>
+  <string name="library_stat_authors">Authors</string>
+  <string name="library_stat_wishlist">Wishlist</string>
+  <string name="library_filter_all">All</string>
+  <string name="library_filter_owned">Owned</string>
+  <string name="library_filter_wishlist">Wishlist</string>
+  <string name="library_sort_label">Sort</string>
+  <string name="library_sort_recent">Recently Added</string>
+  <string name="library_sort_title">Title (A–Z)</string>
+  <string name="library_sort_author">Author (A–Z)</string>
+  <string name="library_empty_title">Your library is empty</string>
+  <string name="library_empty_subtitle">Upload photos of your bookshelves to automatically detect your books, or add a book manually.</string>
+  <string name="library_empty_scan_cta">Scan Bookshelf Photos</string>
+  <string name="library_empty_add_cta">Add Book Manually</string>
+  <string name="library_no_search_results">No matching books found</string>
+  <string name="library_add_book_fab">Add book</string>
+  <string name="library_unknown_author">Unknown author</string>
+
+  <!-- Add / Edit Book Dialog -->
+  <string name="book_form_add_title">Add Book</string>
+  <string name="book_form_edit_title">Edit Book</string>
+  <string name="book_form_search_online">Search online catalog…</string>
+  <string name="book_form_search_action">Find</string>
+  <string name="book_form_searching">Searching Open Library &amp; Google Books…</string>
+  <string name="book_form_title_label">Book Title</string>
+  <string name="book_form_author_label">Author</string>
+  <string name="book_form_year_label">Publication Year</string>
+  <string name="book_form_isbn_label">ISBN</string>
+  <string name="book_form_shelf_label">Shelf / Location (e.g. Living Room)</string>
+  <string name="book_form_notes_label">Notes</string>
+  <string name="book_form_status_label">Status</string>
+  <string name="book_status_owned">In My Library</string>
+  <string name="book_status_wishlist">Wishlist</string>
+  <string name="book_added_message">Book added to your library</string>
+
+  <!-- Book Detail Screen -->
+  <string name="book_detail_title">Book Details</string>
+  <string name="book_detail_view_author">Explore author\'s full bibliography &amp; missing books</string>
+  <string name="book_detail_year">Published</string>
+  <string name="book_detail_isbn">ISBN</string>
+  <string name="book_detail_shelf">Shelf</string>
+  <string name="book_detail_notes">Personal Notes</string>
+  <string name="book_detail_description">Synopsis</string>
+  <string name="book_detail_mark_owned">Move to My Library</string>
+  <string name="book_detail_mark_wishlist">Move to Wishlist</string>
+  <string name="book_detail_delete_title">Remove Book?</string>
+  <string name="book_detail_delete_message">This will remove \"%1$s\" from your library.</string>
+  <string name="book_detail_not_found">Book not found.</string>
+
+  <!-- Scan Screen -->
+  <string name="scan_title">Scan Bookshelf</string>
+  <string name="scan_hero_title">Catalog shelves from photos</string>
+  <string name="scan_hero_subtitle">Pick multiple photos of your bookshelves or take new pictures. Shelfie reads book spines and builds your library automatically.</string>
+  <string name="scan_pick_photos">Pick Shelf Photos</string>
+  <string name="scan_take_photo">Take Photo</string>
+  <string name="scan_selected_photos_count">%1$d photo(s) selected</string>
+  <string name="scan_start_action">Analyze %1$d Photo(s)</string>
+  <string name="scan_clear_photos">Clear Photos</string>
+  <string name="scan_engine_auto_ocr">Engine: On-Device ML Kit OCR + Catalog (Free)</string>
+  <string name="scan_engine_auto_gemini">Engine: Gemini Vision AI + Catalog</string>
+  <string name="scan_engine_ocr_only">Engine: On-Device ML Kit OCR</string>
+  <string name="scan_engine_gemini_only">Engine: Gemini Vision AI</string>
+  <string name="scan_engine_gemini_missing_key">Gemini mode selected, but no API key is set in Settings. Falling back to On-Device OCR.</string>
+  <string name="scan_configure_engine">Configure</string>
+  <string name="scan_progress_photo">Analyzing photo %1$d of %2$d</string>
+  <string name="scan_stage_reading">Preparing image…</string>
+  <string name="scan_stage_gemini">Reading spines with Gemini Vision…</string>
+  <string name="scan_stage_ocr">Reading spines with On-Device ML Kit OCR…</string>
+  <string name="scan_stage_catalog">Matching against Open Library &amp; Google Books…</string>
+  <string name="scan_fallback_notice">Gemini Vision was unavailable, so Shelfie used On-Device ML Kit OCR instead.</string>
+  <string name="scan_results_header">Detected Books (%1$d)</string>
+  <string name="scan_results_empty">No books could be read from these photos. Try brighter, sharper photos closer to the book spines, or enable Gemini Vision in Settings.</string>
+  <string name="scan_select_all_new">Select All New</string>
+  <string name="scan_deselect_all">Clear Selection</string>
+  <string name="scan_already_in_library">Already in library</string>
+  <string name="scan_source_mlkit">ML Kit OCR</string>
+  <string name="scan_source_gemini">Gemini Vision</string>
+  <string name="scan_source_catalog">Catalog</string>
+  <string name="scan_confidence_percent">%1$d%% match</string>
+  <string name="scan_batch_shelf_label">Assign shelf label to imported books (optional)</string>
+  <string name="scan_save_selected">Add %1$d Book(s) to Library</string>
+  <string name="scan_saved_snackbar">Added %1$d book(s) to your library</string>
+  <string name="scan_edit_candidate_title">Edit Detected Book</string>
+  <string name="scan_camera_unavailable">No camera app available on this device.</string>
+
+  <!-- Authors Screen -->
+  <string name="authors_title">Authors</string>
+  <string name="authors_search_placeholder">Filter authors…</string>
+  <string name="authors_empty_title">No authors yet</string>
+  <string name="authors_empty_subtitle">Add or scan books first to see your authors and discover their books you don\'t own yet.</string>
+  <string name="authors_owned_count">%1$d owned</string>
+  <string name="authors_wishlist_count">%1$d wishlist</string>
+  <string name="authors_discover_hint">Tap to see missing books</string>
+
+  <!-- Author Detail / Missing Books Screen -->
+  <string name="author_detail_owned_label">In Library</string>
+  <string name="author_detail_missing_label">Missing</string>
+  <string name="author_detail_wishlist_label">Wishlist</string>
+  <string name="author_detail_filter_all">All (%1$d)</string>
+  <string name="author_detail_filter_missing">Not Owned (%1$d)</string>
+  <string name="author_detail_filter_owned">Owned (%1$d)</string>
+  <string name="author_detail_search_placeholder">Filter author\'s books…</string>
+  <string name="author_detail_loading">Fetching bibliography from Open Library &amp; Google Books…</string>
+  <string name="author_detail_cached_notice">Showing cached bibliography. Pull refresh for latest updates.</string>
+  <string name="author_detail_offline_error">Could not reach online book catalogs. Showing local library records.</string>
+  <string name="author_detail_badge_owned">Owned</string>
+  <string name="author_detail_badge_wishlist">Wishlist</string>
+  <string name="author_detail_badge_missing">Not in Library</string>
+  <string name="author_detail_add_owned">I Own This</string>
+  <string name="author_detail_add_wishlist">Wishlist</string>
+  <string name="author_detail_empty_missing">You own every listed book by this author!</string>
+  <string name="author_detail_empty_filter">No books match this filter.</string>
+
+  <!-- Settings Screen -->
+  <string name="settings_title">Settings</string>
+  <string name="settings_section_language">Language</string>
+  <string name="settings_language_description">Switch the app language immediately at any time.</string>
+  <string name="settings_language_system">System Default</string>
+  <string name="settings_language_turkish">Türkçe (Turkish)</string>
+  <string name="settings_language_english">English</string>
+
+  <string name="settings_section_scanner">Bookshelf Recognition</string>
+  <string name="settings_scan_mode_auto">Hybrid Auto (Recommended)</string>
+  <string name="settings_scan_mode_auto_desc">Uses Gemini Vision when an API key is configured, and falls back seamlessly to free On-Device ML Kit OCR.</string>
+  <string name="settings_scan_mode_ocr">On-Device ML Kit OCR Only</string>
+  <string name="settings_scan_mode_ocr_desc">100% free and offline text detection paired with Open Library &amp; Google Books lookup.</string>
+  <string name="settings_scan_mode_gemini">Gemini Vision AI Only</string>
+  <string name="settings_scan_mode_gemini_desc">Highest accuracy on dense or rotated spines; requires your own Gemini API key.</string>
+
+  <string name="settings_section_gemini">Optional Gemini Vision API</string>
+  <string name="settings_gemini_description">Optional. Leave blank to use free On-Device OCR. Stored locally on this device only.</string>
+  <string name="settings_gemini_key_label">Gemini API Key</string>
+  <string name="settings_gemini_model_label">Gemini Model</string>
+  <string name="settings_gemini_saved">Gemini settings saved</string>
+
+  <string name="settings_section_library">Library Defaults</string>
+  <string name="settings_default_shelf_label">Default Shelf Label</string>
+  <string name="settings_default_shelf_saved">Default shelf label saved</string>
+
+  <string name="settings_section_about">About Shelfie</string>
+  <string name="settings_version_format">Version %1$s</string>
+  <string name="settings_catalog_attribution">Book metadata powered by Open Library &amp; Google Books.</string>
+</resources>
