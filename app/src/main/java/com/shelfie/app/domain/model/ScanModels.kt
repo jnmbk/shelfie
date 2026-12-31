@@ -37,6 +37,7 @@ data class BookCandidate(
     val coverUrl: String? = null,
     val description: String? = null,
     val confidence: Float = 0.7f,
+    val colorMatchScore: Float? = null,
     val source: RecognitionSource = RecognitionSource.ML_KIT_OCR,
     val rawExtractedText: String = "",
     val sourcePhotoIndex: Int = 0,

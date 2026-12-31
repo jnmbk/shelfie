@@ -214,6 +214,7 @@ object AuthorBibliographyMatcher {
     private fun pickRicherCandidate(first: BookCandidate, second: BookCandidate): BookCandidate {
         val primary = if (candidateScore(second) > candidateScore(first)) second else first
         val secondary = if (primary === first) second else first
+        val bestColorScore = listOfNotNull(first.colorMatchScore, second.colorMatchScore).maxOrNull()
         return primary.copy(
             author = primary.author.ifBlank { secondary.author },
             authorKey = primary.authorKey ?: secondary.authorKey,
@@ -222,7 +223,8 @@ object AuthorBibliographyMatcher {
             publishedYear = primary.publishedYear ?: secondary.publishedYear,
             coverUrl = primary.coverUrl ?: secondary.coverUrl,
             description = primary.description ?: secondary.description,
-            confidence = max(first.confidence, second.confidence)
+            confidence = max(first.confidence, second.confidence),
+            colorMatchScore = bestColorScore
         )
     }
 
