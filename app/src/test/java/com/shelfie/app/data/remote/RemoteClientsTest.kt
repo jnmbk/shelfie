@@ -129,7 +129,7 @@ class RemoteClientsTest {
                           "content": {
                             "parts": [
                               {
-                                "text": "```json\n{\"books\":[{\"title\":\"Saatleri Ayarlama Enstitüsü\",\"author\":\"Ahmet Hamdi Tanpınar\",\"confidence\":0.95}]}\n```"
+                                "text": "```json\n{\"books\":[{\"title\":\"Saatleri Ayarlama Enstitüsü\",\"author\":\"Ahmet Hamdi Tanpınar\",\"confidence\":0.95,\"spineColorHex\":\"#8C3B2B\"}]}\n```"
                               }
                             ]
                           }
@@ -160,6 +160,7 @@ class RemoteClientsTest {
         assertEquals(1, books.size)
         assertEquals("Saatleri Ayarlama Enstitüsü", books.first().title)
         assertEquals("Ahmet Hamdi Tanpınar", books.first().author)
+        assertEquals(0x8C3B2B, books.first().dominantSpineRgb)
 
         val recorded = server.takeRequest()
         assertEquals("test-api-key", recorded.getHeader("x-goog-api-key"))
