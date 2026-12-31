@@ -23,10 +23,10 @@ Multilingual Android application for cataloging your personal book collection fr
 
 - **Language & UI**: Kotlin 2.0, Jetpack Compose, Material 3, Navigation Compose, Coil
 - **Local Storage**: Room (books & cached author bibliographies), DataStore Preferences
-- **Scanning & Recognition**: Google ML Kit Text Recognition (`text-recognition`), optional Gemini Vision REST API, EXIF-aware bitmap decoding
+- **Scanning & Recognition**: Unbundled Google Play Services ML Kit Text Recognition (`play-services-mlkit-text-recognition`), optional Gemini Vision REST API, EXIF-aware bitmap decoding
 - **Book Catalog APIs**: Open Library API & Google Books API (via OkHttp + `kotlinx.serialization`)
 - **Formatting & Quality**: Spotless + `ktlint`, git pre-commit hook, JUnit + MockWebServer unit tests
-- **CI/CD & Releases**: GitHub Actions + `release-please` (automated `CHANGELOG.md`, `version.txt` / Gradle `versionName` & `versionCode`, and GitHub Release APK assets)
+- **CI/CD & Releases**: GitHub Actions + `release-please` (automated `CHANGELOG.md`, `version.txt` / Gradle `versionName` & `versionCode`, and R8-minified GitHub Release APK assets)
 
 ## Local Development
 
@@ -47,13 +47,13 @@ This runs `./gradlew spotlessCheck` automatically before every commit. To auto-f
 ./gradlew spotlessApply
 ```
 
-### Run Checks, Unit Tests & Build APK
+### Run Checks, Unit Tests & Build Release APK
 
 ```bash
-./gradlew spotlessCheck testDebugUnitTest assembleDebug
+./gradlew spotlessCheck testDebugUnitTest assembleRelease
 ```
 
-The debug APK is generated at `app/build/outputs/apk/debug/app-debug.apk`.
+The R8-minified, resource-shrunk APK (`en`/`tr` locales, `arm64-v8a` + `armeabi-v7a`) is generated at `app/build/outputs/apk/release/app-release.apk` (~2.2 MB).
 
 ## Versioning & Releases
 
