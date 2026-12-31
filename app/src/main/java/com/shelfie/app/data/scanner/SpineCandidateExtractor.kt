@@ -213,18 +213,32 @@ object SpineCandidateExtractor {
         )
     }
 
+    private val titleOnlyWords =
+        setOf("and", "of", "the", "in", "for", "on", "to", "ve", "ile", "bir", "veya", "icin")
+
     private fun splitAuthorAndTitle(line: String): Pair<String, String?> {
         val separators = listOf(" - ", " — ", " | ", " / ")
         for (sep in separators) {
             if (line.contains(sep)) {
                 val parts = line.split(sep, limit = 2).map { it.trim() }
                 if (parts.size == 2 && parts[0].length >= 2 && parts[1].length >= 2) {
-                    return if (looksLikePersonName(parts[0]) && !looksLikePersonName(parts[1])) {
-                        parts[1] to parts[0]
-                    } else if (looksLikePersonName(parts[1]) && !looksLikePersonName(parts[0])) {
-                        parts[0] to parts[1]
-                    } else {
-                        parts[0] to parts[1]
+                    val leftIsPerson = looksLikePersonName(parts[0])
+                    val rightIsPerson = looksLikePersonName(parts[1])
+                    return when {
+                        leftIsPerson && !rightIsPerson -> parts[1] to parts[0]
+                        rightIsPerson && !leftIsPerson -> parts[0] to parts[1]
+                        leftIsPerson && rightIsPerson -> {
+                            val leftWords = parts[0].split(whitespaceRegex).size
+                            val rightWords = parts[1].split(whitespaceRegex).size
+                            if (leftWords == 2 && rightWords > 2) {
+                                parts[1] to parts[0]
+                            } else if (rightWords == 2 && leftWords > 2) {
+                                parts[0] to parts[1]
+                            } else {
+                                parts[1] to parts[0]
+                            }
+                        }
+                        else -> parts[0] to parts[1]
                     }
                 }
             }
@@ -236,6 +250,7 @@ object SpineCandidateExtractor {
         val words = text.trim().split(whitespaceRegex).filter { it.isNotBlank() }
         if (words.size !in 2..3) return false
         if (text.any { it.isDigit() }) return false
+        if (words.any { TextNormalizer.normalize(it) in titleOnlyWords }) return false
         return words.all { word ->
             word.length >= 2 && word.all { ch -> ch.isLetter() || ch == '.' || ch == '-' || ch == '\'' }
         }
