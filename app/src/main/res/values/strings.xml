@@ -102,6 +102,7 @@
   <string name="scan_source_gemini">Gemini Vision</string>
   <string name="scan_source_catalog">Catalog</string>
   <string name="scan_confidence_percent">%1$d%% match</string>
+  <string name="scan_color_match_badge">Color match</string>
   <string name="scan_batch_shelf_label">Shelf label (optional)</string>
   <string name="scan_batch_shelf_placeholder">e.g. Living Room Top Shelf</string>
   <string name="scan_save_selected">Add %1$d Book(s) to Library</string>

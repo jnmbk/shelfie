@@ -74,6 +74,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.shelfie.app.R
 import com.shelfie.app.data.scanner.ScanStage
+import com.shelfie.app.domain.matching.FuzzyBookMatcher
 import com.shelfie.app.domain.model.BookCandidate
 import com.shelfie.app.domain.model.RecognitionSource
 import com.shelfie.app.domain.model.ScanMode
@@ -569,8 +570,7 @@ private fun DetectedCandidateCard(
                 Spacer(modifier = Modifier.height(4.dp))
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    itemVerticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     val sourceRes =
                         when (candidate.source) {
@@ -580,7 +580,8 @@ private fun DetectedCandidateCard(
                         }
                     Surface(
                         shape = RoundedCornerShape(6.dp),
-                        color = MaterialTheme.colorScheme.secondaryContainer
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        modifier = Modifier.align(Alignment.CenterVertically)
                     ) {
                         Text(
                             text = stringResource(sourceRes),
@@ -596,8 +597,25 @@ private fun DetectedCandidateCard(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
-                        softWrap = false
+                        softWrap = false,
+                        modifier = Modifier.align(Alignment.CenterVertically)
                     )
+                    if ((candidate.colorMatchScore ?: 0f) >= FuzzyBookMatcher.COLOR_MATCH_BADGE_THRESHOLD) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.tertiaryContainer,
+                            modifier = Modifier.align(Alignment.CenterVertically)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.scan_color_match_badge),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
                 }
                 if (candidate.alreadyInLibrary) {
                     Spacer(modifier = Modifier.height(4.dp))
