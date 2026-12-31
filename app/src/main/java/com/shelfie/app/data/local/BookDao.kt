@@ -1,0 +1,42 @@
+package com.shelfie.app.data.local
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface BookDao {
+    @Query("SELECT * FROM books ORDER BY addedAtEpochMillis DESC")
+    fun observeAllBooks(): Flow<List<BookEntity>>
+
+    @Query("SELECT * FROM books WHERE id = :bookId LIMIT 1")
+    fun observeBookById(bookId: Long): Flow<BookEntity?>
+
+    @Query("SELECT * FROM books WHERE normalizedAuthor = :normalizedAuthor ORDER BY title COLLATE NOCASE ASC")
+    fun observeBooksByNormalizedAuthor(normalizedAuthor: String): Flow<List<BookEntity>>
+
+    @Query("SELECT * FROM books ORDER BY addedAtEpochMillis DESC")
+    suspend fun getAllBooksOnce(): List<BookEntity>
+
+    @Query("SELECT * FROM books WHERE normalizedAuthor = :normalizedAuthor")
+    suspend fun getBooksByNormalizedAuthorOnce(normalizedAuthor: String): List<BookEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(book: BookEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(books: List<BookEntity>): List<Long>
+
+    @Query("UPDATE books SET status = :status WHERE id = :bookId")
+    suspend fun updateStatus(bookId: Long, status: String)
+
+    @Query(
+        "UPDATE books SET authorKey = :authorKey WHERE normalizedAuthor = :normalizedAuthor AND (authorKey IS NULL OR authorKey = '')"
+    )
+    suspend fun backfillAuthorKey(normalizedAuthor: String, authorKey: String)
+
+    @Query("DELETE FROM books WHERE id = :bookId")
+    suspend fun deleteById(bookId: Long)
+}
