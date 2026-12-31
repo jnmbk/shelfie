@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+echo "Running Spotless code formatting check before commit..."
+./gradlew spotlessCheck --quiet
+echo "Spotless formatting check passed."
