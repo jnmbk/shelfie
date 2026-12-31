@@ -3,17 +3,22 @@ package com.shelfie.app.data.scanner
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
+import android.graphics.Paint
 import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
 import java.io.ByteArrayOutputStream
 import kotlin.math.max
 
 object ShelfImageDecoder {
-    private const val MAX_DIMENSION_PX = 1600
+    const val MAX_OCR_DIMENSION_PX = 2800
+    const val MAX_GEMINI_DIMENSION_PX = 1600
     private const val JPEG_QUALITY = 85
 
-    fun decodeOrientedBitmap(context: Context, uri: Uri, maxDimensionPx: Int = MAX_DIMENSION_PX): Bitmap? {
+    fun decodeOrientedBitmap(context: Context, uri: Uri, maxDimensionPx: Int = MAX_OCR_DIMENSION_PX): Bitmap? {
         val bounds =
             BitmapFactory.Options().apply {
                 inJustDecodeBounds = true
@@ -42,15 +47,33 @@ object ShelfImageDecoder {
                 rawBitmap
             }
 
-        val largestSide = max(oriented.width, oriented.height)
-        if (largestSide <= maxDimensionPx) return oriented
+        return scaleDownIfNeeded(oriented, maxDimensionPx, recycleSource = true)
+    }
 
-        val scale = maxDimensionPx.toFloat() / largestSide.toFloat()
-        val scaledWidth = (oriented.width * scale).toInt().coerceAtLeast(1)
-        val scaledHeight = (oriented.height * scale).toInt().coerceAtLeast(1)
-        val scaled = Bitmap.createScaledBitmap(oriented, scaledWidth, scaledHeight, true)
-        if (scaled !== oriented) oriented.recycle()
-        return scaled
+    /**
+     * Applies a gentle contrast boost and shadow lift so low-light or low-contrast
+     * book spine typography is easier for on-device ML Kit OCR to segment.
+     */
+    fun enhanceForOcr(source: Bitmap): Bitmap {
+        val enhanced = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(enhanced)
+        val contrast = 1.24f
+        val translate = (-0.5f * contrast + 0.5f) * 255f + 8f
+        val matrix =
+            ColorMatrix(
+                floatArrayOf(
+                    contrast, 0f, 0f, 0f, translate,
+                    0f, contrast, 0f, 0f, translate,
+                    0f, 0f, contrast, 0f, translate,
+                    0f, 0f, 0f, 1f, 0f
+                )
+            )
+        val paint =
+            Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                colorFilter = ColorMatrixColorFilter(matrix)
+            }
+        canvas.drawBitmap(source, 0f, 0f, paint)
+        return enhanced
     }
 
     fun rotateBitmap(source: Bitmap, degrees: Float): Bitmap {
@@ -58,10 +81,30 @@ object ShelfImageDecoder {
         return Bitmap.createBitmap(source, 0, 0, source.width, source.height, matrix, true)
     }
 
-    fun compressToJpeg(bitmap: Bitmap, quality: Int = JPEG_QUALITY): ByteArray {
-        val output = ByteArrayOutputStream()
-        bitmap.compress(Bitmap.CompressFormat.JPEG, quality, output)
-        return output.toByteArray()
+    fun compressToJpeg(
+        bitmap: Bitmap,
+        maxDimensionPx: Int = MAX_GEMINI_DIMENSION_PX,
+        quality: Int = JPEG_QUALITY
+    ): ByteArray {
+        val sized = scaleDownIfNeeded(bitmap, maxDimensionPx, recycleSource = false)
+        return try {
+            val output = ByteArrayOutputStream()
+            sized.compress(Bitmap.CompressFormat.JPEG, quality, output)
+            output.toByteArray()
+        } finally {
+            if (sized !== bitmap) sized.recycle()
+        }
+    }
+
+    private fun scaleDownIfNeeded(source: Bitmap, maxDimensionPx: Int, recycleSource: Boolean): Bitmap {
+        val largestSide = max(source.width, source.height)
+        if (largestSide <= maxDimensionPx) return source
+        val scale = maxDimensionPx.toFloat() / largestSide.toFloat()
+        val scaledWidth = (source.width * scale).toInt().coerceAtLeast(1)
+        val scaledHeight = (source.height * scale).toInt().coerceAtLeast(1)
+        val scaled = Bitmap.createScaledBitmap(source, scaledWidth, scaledHeight, true)
+        if (recycleSource && scaled !== source) source.recycle()
+        return scaled
     }
 
     private fun readExifRotationDegrees(context: Context, uri: Uri): Int = runCatching {

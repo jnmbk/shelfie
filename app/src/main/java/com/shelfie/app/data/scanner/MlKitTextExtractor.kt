@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
@@ -14,55 +15,83 @@ class MlKitTextExtractor {
     }
 
     /**
-     * Runs ML Kit Latin OCR across 0, 90, and 270 degrees so horizontal stacks,
-     * top-to-bottom spines, and bottom-to-top spines are all captured accurately.
+     * Runs ML Kit Latin OCR across 270, 90, and 0 degrees on a contrast-enhanced bitmap,
+     * extracting individual Text.Line items (instead of multi-book TextBlocks), filtering
+     * out steeply angled cross-spine reads and sampling each line's tight spine background color.
      */
     suspend fun extractBlocksMultiOrientation(bitmap: Bitmap): List<OcrBlock> = withContext(Dispatchers.Default) {
-        val allBlocks = mutableListOf<OcrBlock>()
-        val orientations = listOf(0, 90, 270)
+        val allLines = mutableListOf<OcrBlock>()
+        val enhanced = ShelfImageDecoder.enhanceForOcr(bitmap)
+        val orientations = listOf(270, 90, 0)
 
-        for (degrees in orientations) {
-            val targetBitmap =
-                if (degrees == 0) {
-                    bitmap
-                } else {
-                    ShelfImageDecoder.rotateBitmap(bitmap, degrees.toFloat())
-                }
-            try {
-                val inputImage = InputImage.fromBitmap(targetBitmap, 0)
-                val visionText = recognizer.process(inputImage).await()
-                for (block in visionText.textBlocks) {
-                    val box = block.boundingBox
-                    val sampledRgb =
-                        box?.let { rect ->
-                            val padX = (rect.width() * 0.18f).toInt().coerceAtLeast(6)
-                            val padY = (rect.height() * 0.25f).toInt().coerceAtLeast(6)
-                            BookCoverColorSampler.sampleDominantRgbFromBitmap(
-                                bitmap = targetBitmap,
-                                left = rect.left - padX,
-                                top = rect.top - padY,
-                                right = rect.right + padX,
-                                bottom = rect.bottom + padY
+        try {
+            for (degrees in orientations) {
+                val ocrBitmap =
+                    if (degrees == 0) {
+                        enhanced
+                    } else {
+                        ShelfImageDecoder.rotateBitmap(enhanced, degrees.toFloat())
+                    }
+                val colorBitmap =
+                    if (degrees == 0) {
+                        bitmap
+                    } else {
+                        ShelfImageDecoder.rotateBitmap(bitmap, degrees.toFloat())
+                    }
+
+                try {
+                    val inputImage = InputImage.fromBitmap(ocrBitmap, 0)
+                    val visionText = recognizer.process(inputImage).await()
+                    for (block in visionText.textBlocks) {
+                        for (line in block.lines) {
+                            val angle = line.angle
+                            if (abs(angle) > MAX_LINE_ANGLE_DEGREES) continue
+
+                            val lineConfidence = line.confidence ?: DEFAULT_LINE_CONFIDENCE
+                            if (lineConfidence < MIN_LINE_CONFIDENCE) continue
+
+                            val box = line.boundingBox ?: continue
+                            val padX = (box.height() * 0.25f).toInt().coerceIn(4, 14)
+                            val padY = (box.height() * 0.14f).toInt().coerceIn(2, 6)
+                            val sampledRgb =
+                                BookCoverColorSampler.sampleDominantRgbFromBitmap(
+                                    bitmap = colorBitmap,
+                                    left = box.left - padX,
+                                    top = box.top - padY,
+                                    right = box.right + padX,
+                                    bottom = box.bottom + padY
+                                )
+
+                            allLines.add(
+                                OcrBlock(
+                                    text = line.text,
+                                    left = box.left,
+                                    top = box.top,
+                                    right = box.right,
+                                    bottom = box.bottom,
+                                    rotationDegrees = degrees,
+                                    dominantSpineRgb = sampledRgb,
+                                    confidence = lineConfidence,
+                                    imageWidth = ocrBitmap.width,
+                                    imageHeight = ocrBitmap.height
+                                )
                             )
                         }
-                    allBlocks.add(
-                        OcrBlock(
-                            text = block.text,
-                            left = box?.left ?: 0,
-                            top = box?.top ?: 0,
-                            right = box?.right ?: 0,
-                            bottom = box?.bottom ?: 0,
-                            rotationDegrees = degrees,
-                            dominantSpineRgb = sampledRgb
-                        )
-                    )
-                }
-            } finally {
-                if (targetBitmap !== bitmap) {
-                    targetBitmap.recycle()
+                    }
+                } finally {
+                    if (ocrBitmap !== enhanced) ocrBitmap.recycle()
+                    if (colorBitmap !== bitmap) colorBitmap.recycle()
                 }
             }
+        } finally {
+            if (enhanced !== bitmap) enhanced.recycle()
         }
-        allBlocks
+        allLines
+    }
+
+    companion object {
+        private const val MAX_LINE_ANGLE_DEGREES = 24f
+        private const val MIN_LINE_CONFIDENCE = 0.34f
+        private const val DEFAULT_LINE_CONFIDENCE = 0.72f
     }
 }
