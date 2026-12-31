@@ -45,7 +45,7 @@ class GoogleBooksClient(
             if (query.isBlank()) return@withContext emptyList()
             val formattedQuery =
                 if (!authorHint.isNullOrBlank()) {
-                    "intitle:${query.trim()} inauthor:${authorHint.trim()}"
+                    "${query.trim()} ${authorHint.trim()}"
                 } else {
                     query.trim()
                 }

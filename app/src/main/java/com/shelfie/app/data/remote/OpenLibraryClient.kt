@@ -64,12 +64,13 @@ class OpenLibraryClient(
                     .addQueryParameter("limit", limit.toString())
                     .addQueryParameter("fields", SEARCH_FIELDS)
 
-            if (!authorHint.isNullOrBlank()) {
-                urlBuilder.addQueryParameter("title", query.trim())
-                urlBuilder.addQueryParameter("author", authorHint.trim())
-            } else {
-                urlBuilder.addQueryParameter("q", query.trim())
-            }
+            val combinedQuery =
+                if (!authorHint.isNullOrBlank()) {
+                    "${query.trim()} ${authorHint.trim()}"
+                } else {
+                    query.trim()
+                }
+            urlBuilder.addQueryParameter("q", combinedQuery)
 
             val body = executeGet(urlBuilder.build().toString()) ?: return@withContext emptyList()
             val response =

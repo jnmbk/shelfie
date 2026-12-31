@@ -15,9 +15,14 @@ data class ScoredCatalogMatch(
 )
 
 object FuzzyBookMatcher {
-    const val MIN_ACCEPTABLE_TITLE_SCORE = 0.42f
+    const val MIN_ACCEPTABLE_TITLE_SCORE = 0.48f
+    const val MIN_TITLE_SCORE_WITH_STRONG_AUTHOR = 0.34f
+    const val STRONG_AUTHOR_SCORE = 0.78f
     const val HIGH_CONFIDENCE_TEXT_SCORE = 0.84f
     const val COLOR_MATCH_BADGE_THRESHOLD = 0.72f
+
+    fun isAcceptableMatch(match: ScoredCatalogMatch): Boolean = match.titleScore >= MIN_ACCEPTABLE_TITLE_SCORE ||
+        (match.authorScore >= STRONG_AUTHOR_SCORE && match.titleScore >= MIN_TITLE_SCORE_WITH_STRONG_AUTHOR)
 
     /**
      * Produces prioritized search queries to improve recall on noisy or partial spine OCR text.
