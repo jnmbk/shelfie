@@ -37,7 +37,7 @@ jobs:
           ref: ${{ needs.release-please.outputs.tag_name }}
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "21"
@@ -45,13 +45,14 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build release-tagged APK
-        run: ./gradlew assembleDebug
+      - name: Build minified release APK
+        run: ./gradlew assembleRelease
 
       - name: Upload APK to GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG_NAME: ${{ needs.release-please.outputs.tag_name }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk "shelfie-${TAG_NAME}-debug.apk"
-          gh release upload "${TAG_NAME}" "shelfie-${TAG_NAME}-debug.apk" --clobber
+          cp app/build/outputs/apk/release/app-release.apk "shelfie-${TAG_NAME}.apk"
+          ls -lh "shelfie-${TAG_NAME}.apk"
+          gh release upload "${TAG_NAME}" "shelfie-${TAG_NAME}.apk" --clobber
