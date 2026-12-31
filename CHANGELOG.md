@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.1.1](https://github.com/jnmbk/shelfie/compare/v0.1.0...v0.1.1) (2026-12-31)
+
+
+### Features
+
+* **matching:** add fuzzy title matching and perceptual cover color similarity ([e01831e](https://github.com/jnmbk/shelfie/commit/e01831ec067ab08c217cf904d201907ab39ebbb7))
+* **scanner:** integrate fuzzy catalog lookup and spine-to-cover color scoring ([115d828](https://github.com/jnmbk/shelfie/commit/115d828facadcfdd8b2b883fbe2f91d555443c20))
+* **settings:** align radio option rows and add Gemini API key guide with AI Studio link ([639190d](https://github.com/jnmbk/shelfie/commit/639190d37ea3c4230da3a0f60198c4cc21914e49))
+* **ui:** display cover color match badge on scan candidates ([2fb76d1](https://github.com/jnmbk/shelfie/commit/2fb76d195250dd62810bb541756672ecd12bd50f))
+
+
+### Bug Fixes
+
+* **ui:** align card metadata badges inside FlowRowScope ([edf45fd](https://github.com/jnmbk/shelfie/commit/edf45fda90da2a6dbc2056c5f67d3288a94ccf23))
+* **ui:** fix scan header wrapping and use FlowRow for chips and card actions ([4509556](https://github.com/jnmbk/shelfie/commit/450955615a95fa52e7569dfedc3148828a21d213))
+
 ## 0.1.0 (2026-12-31)
 
 
