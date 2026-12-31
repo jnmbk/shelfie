@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.1.2](https://github.com/jnmbk/shelfie/compare/v0.1.1...v0.1.2) (2026-12-31)
+
+
+### Features
+
+* **scanner:** add Play Services ISBN barcode scanner and author-driven catalog fallback ([e9fb083](https://github.com/jnmbk/shelfie/commit/e9fb083bc3f9a478cca65185f0bf5c02b8e85b78))
+
+
+### Bug Fixes
+
+* **network:** use forgiving catalog queries and author-assisted match threshold for noisy OCR ([dd16ce9](https://github.com/jnmbk/shelfie/commit/dd16ce915d4d0cc60f4a93a01b39cd1ccd4030e8))
+* **scanner:** use line-level OCR, shelf-gap checks, color-gated spine clustering, and upside-down suppression ([a305cf0](https://github.com/jnmbk/shelfie/commit/a305cf086f98931e649e37ff79a3f0d97460b651))
+
+
+### CI/CD
+
+* **release:** sign release APKs with persistent GitHub Secrets keystore ([85929b3](https://github.com/jnmbk/shelfie/commit/85929b3e29e0800c9a4e8fe9c67b56e4a8bfa218))
+
 ## [0.1.1](https://github.com/jnmbk/shelfie/compare/v0.1.0...v0.1.1) (2026-12-31)
 
 
