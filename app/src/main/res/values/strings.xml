@@ -100,9 +100,16 @@
   <string name="scan_already_in_library">Already in library</string>
   <string name="scan_source_mlkit">ML Kit OCR</string>
   <string name="scan_source_gemini">Gemini Vision</string>
+  <string name="scan_source_isbn">ISBN Barcode</string>
   <string name="scan_source_catalog">Catalog</string>
   <string name="scan_confidence_percent">%1$d%% match</string>
   <string name="scan_color_match_badge">Color match</string>
+  <string name="scan_isbn_barcode">Scan ISBN Barcode</string>
+  <string name="scan_isbn_searching">Looking up ISBN…</string>
+  <string name="scan_isbn_found">Found via ISBN: %1$s</string>
+  <string name="scan_isbn_not_found">No book found in catalog for ISBN %1$s</string>
+  <string name="scan_isbn_invalid">Scanned barcode is not a valid ISBN (%1$s)</string>
+  <string name="scan_isbn_unavailable">Barcode scanner unavailable: %1$s</string>
   <string name="scan_batch_shelf_label">Shelf label (optional)</string>
   <string name="scan_batch_shelf_placeholder">e.g. Living Room Top Shelf</string>
   <string name="scan_save_selected">Add %1$d Book(s) to Library</string>

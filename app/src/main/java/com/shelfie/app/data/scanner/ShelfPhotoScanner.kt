@@ -102,6 +102,29 @@ class ShelfPhotoScanner(
         )
     }
 
+    suspend fun lookupByIsbn(isbn: String, existingBooks: List<Book>): BookCandidate? = withContext(Dispatchers.IO) {
+        val catalogBook = runCatching { catalogService.searchByIsbn(isbn) }.getOrNull() ?: return@withContext null
+        val rawCandidate =
+            BookCandidate(
+                title = catalogBook.title,
+                author = catalogBook.author,
+                authorKey = catalogBook.authorKey,
+                workKey = catalogBook.workKey,
+                isbn = catalogBook.isbn ?: isbn,
+                publishedYear = catalogBook.publishedYear,
+                coverUrl = catalogBook.coverUrl,
+                description = catalogBook.description,
+                confidence = 0.99f,
+                source = RecognitionSource.ISBN_BARCODE,
+                rawExtractedText = isbn
+            )
+        AuthorBibliographyMatcher
+            .deduplicateAndAnnotateCandidates(
+                candidates = listOf(rawCandidate),
+                existingLibraryBooks = existingBooks
+            ).firstOrNull()
+    }
+
     private suspend fun scanSingleBitmap(
         bitmap: Bitmap,
         photoIndex: Int,
@@ -310,6 +333,27 @@ class ShelfPhotoScanner(
             if (pooledBooks.size >= 12) break
         }
 
+        if (
+            !authorHint.isNullOrBlank() &&
+            pooledBooks.size < 16
+        ) {
+            val currentBestTitle =
+                FuzzyBookMatcher
+                    .rankCandidates(
+                        queryTitle = title,
+                        authorHint = authorHint,
+                        queryIsbn = isbn,
+                        spineRgb = null,
+                        candidates = pooledBooks
+                    ).firstOrNull()
+                    ?.titleScore ?: 0f
+
+            if (currentBestTitle < 0.65f) {
+                val authorBooks = catalogService.searchBooks(authorHint, null, limit = 10)
+                addAllUnique(authorBooks)
+            }
+        }
+
         if (pooledBooks.isEmpty()) return null
 
         val textRanked =
@@ -323,7 +367,7 @@ class ShelfPhotoScanner(
 
         val topForColorCheck =
             textRanked
-                .filter { it.titleScore >= 0.35f }
+                .filter { it.titleScore >= FuzzyBookMatcher.MIN_TITLE_SCORE_WITH_STRONG_AUTHOR }
                 .take(5)
 
         val coverRgbByUrl =
@@ -349,6 +393,6 @@ class ShelfPhotoScanner(
             }
 
         val best = finalRanked.firstOrNull() ?: return null
-        return best.takeIf { it.titleScore >= FuzzyBookMatcher.MIN_ACCEPTABLE_TITLE_SCORE }
+        return best.takeIf { FuzzyBookMatcher.isAcceptableMatch(it) }
     }
 }

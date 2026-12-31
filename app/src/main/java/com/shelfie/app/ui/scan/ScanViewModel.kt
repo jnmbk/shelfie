@@ -20,9 +20,15 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+sealed interface IsbnFeedbackEvent {
+    data class Found(val title: String) : IsbnFeedbackEvent
+    data class NotFound(val isbn: String) : IsbnFeedbackEvent
+}
+
 data class ScanUiState(
     val selectedPhotos: List<Uri> = emptyList(),
     val isScanning: Boolean = false,
+    val isLookingUpIsbn: Boolean = false,
     val progress: ScanProgress? = null,
     val hasCompletedScan: Boolean = false,
     val candidates: List<BookCandidate> = emptyList(),
@@ -30,6 +36,7 @@ data class ScanUiState(
     val usedGeminiFallback: Boolean = false,
     val errorMessage: String? = null,
     val lastSavedCount: Int? = null,
+    val isbnFeedback: IsbnFeedbackEvent? = null,
     val preferences: UserPreferences = UserPreferences()
 ) {
     val selectedCandidateCount: Int get() = candidates.count { it.selected }
@@ -38,13 +45,15 @@ data class ScanUiState(
 private data class ScanInternalState(
     val selectedPhotos: List<Uri> = emptyList(),
     val isScanning: Boolean = false,
+    val isLookingUpIsbn: Boolean = false,
     val progress: ScanProgress? = null,
     val hasCompletedScan: Boolean = false,
     val candidates: List<BookCandidate> = emptyList(),
     val batchShelfLabel: String? = null,
     val usedGeminiFallback: Boolean = false,
     val errorMessage: String? = null,
-    val lastSavedCount: Int? = null
+    val lastSavedCount: Int? = null,
+    val isbnFeedback: IsbnFeedbackEvent? = null
 )
 
 class ScanViewModel(
@@ -62,6 +71,7 @@ class ScanViewModel(
             ScanUiState(
                 selectedPhotos = state.selectedPhotos,
                 isScanning = state.isScanning,
+                isLookingUpIsbn = state.isLookingUpIsbn,
                 progress = state.progress,
                 hasCompletedScan = state.hasCompletedScan,
                 candidates = state.candidates,
@@ -69,6 +79,7 @@ class ScanViewModel(
                 usedGeminiFallback = state.usedGeminiFallback,
                 errorMessage = state.errorMessage,
                 lastSavedCount = state.lastSavedCount,
+                isbnFeedback = state.isbnFeedback,
                 preferences = prefs
             )
         }.stateIn(
@@ -229,6 +240,40 @@ class ScanViewModel(
                 )
             }
         }
+    }
+
+    fun lookupIsbn(isbn: String) {
+        if (isbn.isBlank() || internalState.value.isLookingUpIsbn) return
+        viewModelScope.launch {
+            internalState.update { it.copy(isLookingUpIsbn = true, isbnFeedback = null) }
+            val existingBooks = libraryRepository.getAllBooksOnce()
+            val candidate = scanner.lookupByIsbn(isbn, existingBooks)
+            if (candidate != null) {
+                internalState.update { current ->
+                    val merged =
+                        com.shelfie.app.domain.matching.AuthorBibliographyMatcher.deduplicateAndAnnotateCandidates(
+                            candidates = listOf(candidate) + current.candidates,
+                            existingLibraryBooks = existingBooks
+                        )
+                    current.copy(
+                        isLookingUpIsbn = false,
+                        candidates = merged,
+                        isbnFeedback = IsbnFeedbackEvent.Found(candidate.title)
+                    )
+                }
+            } else {
+                internalState.update { current ->
+                    current.copy(
+                        isLookingUpIsbn = false,
+                        isbnFeedback = IsbnFeedbackEvent.NotFound(isbn)
+                    )
+                }
+            }
+        }
+    }
+
+    fun consumeIsbnFeedback() {
+        internalState.update { it.copy(isbnFeedback = null) }
     }
 
     fun consumeSavedEvent() {

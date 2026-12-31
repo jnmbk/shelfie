@@ -32,13 +32,16 @@ import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -73,6 +76,8 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.shelfie.app.R
+import com.shelfie.app.data.scanner.IsbnBarcodeScanner
+import com.shelfie.app.data.scanner.IsbnScanResult
 import com.shelfie.app.data.scanner.ScanStage
 import com.shelfie.app.domain.matching.FuzzyBookMatcher
 import com.shelfie.app.domain.model.BookCandidate
@@ -119,6 +124,25 @@ fun ScanScreen(viewModel: ScanViewModel, onOpenSettings: () -> Unit, onBooksImpo
             )
             viewModel.consumeSavedEvent()
             onBooksImported()
+        }
+    }
+
+    val isbnFeedback = state.isbnFeedback
+    LaunchedEffect(isbnFeedback) {
+        when (isbnFeedback) {
+            is IsbnFeedbackEvent.Found -> {
+                snackbarHostState.showSnackbar(
+                    context.getString(R.string.scan_isbn_found, isbnFeedback.title)
+                )
+                viewModel.consumeIsbnFeedback()
+            }
+            is IsbnFeedbackEvent.NotFound -> {
+                snackbarHostState.showSnackbar(
+                    context.getString(R.string.scan_isbn_not_found, isbnFeedback.isbn)
+                )
+                viewModel.consumeIsbnFeedback()
+            }
+            null -> Unit
         }
     }
 
@@ -175,7 +199,7 @@ fun ScanScreen(viewModel: ScanViewModel, onOpenSettings: () -> Unit, onBooksImpo
                                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                     )
                                 },
-                                enabled = !state.isScanning,
+                                enabled = !state.isScanning && !state.isLookingUpIsbn,
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
@@ -204,7 +228,7 @@ fun ScanScreen(viewModel: ScanViewModel, onOpenSettings: () -> Unit, onBooksImpo
                                         }
                                     }
                                 },
-                                enabled = !state.isScanning,
+                                enabled = !state.isScanning && !state.isLookingUpIsbn,
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
@@ -218,6 +242,54 @@ fun ScanScreen(viewModel: ScanViewModel, onOpenSettings: () -> Unit, onBooksImpo
                                     text = stringResource(R.string.scan_take_photo),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        FilledTonalButton(
+                            onClick = {
+                                scope.launch {
+                                    when (val scanResult = IsbnBarcodeScanner.scanIsbn(context)) {
+                                        is IsbnScanResult.Success -> viewModel.lookupIsbn(scanResult.isbn)
+                                        is IsbnScanResult.Cancelled -> Unit
+                                        is IsbnScanResult.NotAnIsbn -> {
+                                            snackbarHostState.showSnackbar(
+                                                context.getString(R.string.scan_isbn_invalid, scanResult.rawValue)
+                                            )
+                                        }
+                                        is IsbnScanResult.Error -> {
+                                            snackbarHostState.showSnackbar(
+                                                context.getString(R.string.scan_isbn_unavailable, scanResult.message)
+                                            )
+                                        }
+                                    }
+                                }
+                            },
+                            enabled = !state.isScanning && !state.isLookingUpIsbn,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            if (state.isLookingUpIsbn) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = stringResource(R.string.scan_isbn_searching),
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Outlined.QrCodeScanner,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = stringResource(R.string.scan_isbn_barcode),
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                         }
@@ -576,6 +648,7 @@ private fun DetectedCandidateCard(
                         when (candidate.source) {
                             RecognitionSource.ML_KIT_OCR -> R.string.scan_source_mlkit
                             RecognitionSource.GEMINI_VISION -> R.string.scan_source_gemini
+                            RecognitionSource.ISBN_BARCODE -> R.string.scan_source_isbn
                             RecognitionSource.CATALOG_SEARCH -> R.string.scan_source_catalog
                         }
                     Surface(

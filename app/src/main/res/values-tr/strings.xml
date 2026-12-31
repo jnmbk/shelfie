@@ -100,9 +100,16 @@
   <string name="scan_already_in_library">Kütüphanende var</string>
   <string name="scan_source_mlkit">ML Kit OCR</string>
   <string name="scan_source_gemini">Gemini Vision</string>
+  <string name="scan_source_isbn">ISBN Barkod</string>
   <string name="scan_source_catalog">Katalog</string>
   <string name="scan_confidence_percent">%%%1$d eşleşme</string>
   <string name="scan_color_match_badge">Renk uyumlu</string>
+  <string name="scan_isbn_barcode">ISBN Barkod Tara</string>
+  <string name="scan_isbn_searching">ISBN aranıyor…</string>
+  <string name="scan_isbn_found">ISBN ile bulundu: %1$s</string>
+  <string name="scan_isbn_not_found">%1$s ISBN numarası katalogda bulunamadı</string>
+  <string name="scan_isbn_invalid">Okunan barkod geçerli bir ISBN değil (%1$s)</string>
+  <string name="scan_isbn_unavailable">Barkod tarayıcı açılamadı: %1$s</string>
   <string name="scan_batch_shelf_label">Raf etiketi (isteğe bağlı)</string>
   <string name="scan_batch_shelf_placeholder">örn. Salon Üst Raf</string>
   <string name="scan_save_selected">%1$d Kitabı Kütüphaneye Ekle</string>

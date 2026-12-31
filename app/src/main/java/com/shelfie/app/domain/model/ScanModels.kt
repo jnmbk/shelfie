@@ -5,6 +5,7 @@ import java.util.UUID
 enum class RecognitionSource {
     ML_KIT_OCR,
     GEMINI_VISION,
+    ISBN_BARCODE,
     CATALOG_SEARCH
 }
 
