@@ -102,7 +102,8 @@
   <string name="scan_source_gemini">Gemini Vision</string>
   <string name="scan_source_catalog">Catalog</string>
   <string name="scan_confidence_percent">%1$d%% match</string>
-  <string name="scan_batch_shelf_label">Assign shelf label to imported books (optional)</string>
+  <string name="scan_batch_shelf_label">Shelf label (optional)</string>
+  <string name="scan_batch_shelf_placeholder">e.g. Living Room Top Shelf</string>
   <string name="scan_save_selected">Add %1$d Book(s) to Library</string>
   <string name="scan_saved_snackbar">Added %1$d book(s) to your library</string>
   <string name="scan_edit_candidate_title">Edit Detected Book</string>
@@ -153,7 +154,11 @@
   <string name="settings_scan_mode_gemini_desc">Highest accuracy on dense or rotated spines; requires your own Gemini API key.</string>
 
   <string name="settings_section_gemini">Optional Gemini Vision API</string>
-  <string name="settings_gemini_description">Optional. Leave blank to use free On-Device OCR. Stored locally on this device only.</string>
+  <string name="settings_gemini_description">Optional. Leave blank to use free On-Device OCR. Your key is stored locally on this device only.</string>
+  <string name="settings_gemini_how_to_title">How to get a free Gemini API key</string>
+  <string name="settings_gemini_how_to_steps">1. Open Google AI Studio (aistudio.google.com/apikey) and sign in with your Google account.\n2. Tap \"Create API key\" and copy the key starting with AIza…\n3. Paste it below and tap Save. Google AI Studio includes a free tier.</string>
+  <string name="settings_gemini_get_key_cta">Get API Key in Google AI Studio</string>
+  <string name="settings_gemini_open_browser_error">Could not open browser. Visit aistudio.google.com/apikey manually.</string>
   <string name="settings_gemini_key_label">Gemini API Key</string>
   <string name="settings_gemini_model_label">Gemini Model</string>
   <string name="settings_gemini_saved">Gemini settings saved</string>

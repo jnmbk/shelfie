@@ -102,7 +102,8 @@
   <string name="scan_source_gemini">Gemini Vision</string>
   <string name="scan_source_catalog">Katalog</string>
   <string name="scan_confidence_percent">%%%1$d eşleşme</string>
-  <string name="scan_batch_shelf_label">Eklenecek kitaplar için raf etiketi (isteğe bağlı)</string>
+  <string name="scan_batch_shelf_label">Raf etiketi (isteğe bağlı)</string>
+  <string name="scan_batch_shelf_placeholder">örn. Salon Üst Raf</string>
   <string name="scan_save_selected">%1$d Kitabı Kütüphaneye Ekle</string>
   <string name="scan_saved_snackbar">%1$d kitap kütüphanene eklendi</string>
   <string name="scan_edit_candidate_title">Bulunan Kitabı Düzenle</string>
@@ -154,6 +155,10 @@
 
   <string name="settings_section_gemini">İsteğe Bağlı Gemini Vision API</string>
   <string name="settings_gemini_description">İsteğe bağlıdır. Ücretsiz Cihaz İçi OCR için boş bırakabilirsin. Anahtar yalnızca bu cihazda saklanır.</string>
+  <string name="settings_gemini_how_to_title">Ücretsiz Gemini API Anahtarı Nasıl Alınır?</string>
+  <string name="settings_gemini_how_to_steps">1. Google AI Studio (aistudio.google.com/apikey) sayfasını aç ve Google hesabınla giriş yap.\n2. \"Create API key\" (API anahtarı oluştur) düğmesine bas ve AIza… ile başlayan anahtarı kopyala.\n3. Anahtarı aşağıya yapıştırıp Kaydet\'e dokun. Google AI Studio ücretsiz kullanım kotası sunar.</string>
+  <string name="settings_gemini_get_key_cta">Google AI Studio\'dan API Anahtarı Al</string>
+  <string name="settings_gemini_open_browser_error">Tarayıcı açılamadı. aistudio.google.com/apikey adresini elle açabilirsin.</string>
   <string name="settings_gemini_key_label">Gemini API Anahtarı</string>
   <string name="settings_gemini_model_label">Gemini Modeli</string>
   <string name="settings_gemini_saved">Gemini ayarları kaydedildi</string>
