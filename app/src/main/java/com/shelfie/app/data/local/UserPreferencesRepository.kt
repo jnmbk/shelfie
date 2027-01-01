@@ -23,7 +23,7 @@ data class UserPreferences(
     val geminiModel: String = DEFAULT_GEMINI_MODEL,
     val defaultShelfLabel: String = "",
     val libraryViewMode: LibraryViewMode = LibraryViewMode.LIST,
-    val shelvesViewStyle: ShelfViewStyle = ShelfViewStyle.SPINE_3D
+    val shelvesViewStyle: ShelfViewStyle = ShelfViewStyle.SPINE
 ) {
     val hasGeminiApiKey: Boolean get() = geminiApiKey.isNotBlank()
 
@@ -51,10 +51,7 @@ class UserPreferencesRepository(private val context: Context) {
                 runCatching {
                     LibraryViewMode.valueOf(prefs[KEY_LIBRARY_VIEW_MODE] ?: LibraryViewMode.LIST.name)
                 }.getOrDefault(LibraryViewMode.LIST),
-                shelvesViewStyle =
-                runCatching {
-                    ShelfViewStyle.valueOf(prefs[KEY_SHELVES_VIEW_STYLE] ?: ShelfViewStyle.SPINE_3D.name)
-                }.getOrDefault(ShelfViewStyle.SPINE_3D)
+                shelvesViewStyle = ShelfViewStyle.fromStoredName(prefs[KEY_SHELVES_VIEW_STYLE])
             )
         }
 

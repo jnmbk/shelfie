@@ -43,4 +43,14 @@ class SpineStyleTest {
         assertTrue(fallback in SpineStyle.FALLBACK_PALETTE.toList())
         assertEquals(fallback, SpineStyle.spineColorRgb(null, "Some Title"))
     }
+
+    @Test
+    fun shelfViewStyleParsesCurrentAndLegacyPreferenceValues() {
+        assertEquals(ShelfViewStyle.SPINE, ShelfViewStyle.fromStoredName("SPINE"))
+        assertEquals(ShelfViewStyle.SPINE, ShelfViewStyle.fromStoredName("SPINE_3D"))
+        assertEquals(ShelfViewStyle.COVER, ShelfViewStyle.fromStoredName("COVER"))
+        assertEquals(ShelfViewStyle.COVER, ShelfViewStyle.fromStoredName("FLAT_COVERS"))
+        assertEquals(ShelfViewStyle.SPINE, ShelfViewStyle.fromStoredName(null))
+        assertEquals(ShelfViewStyle.SPINE, ShelfViewStyle.fromStoredName("UNKNOWN"))
+    }
 }

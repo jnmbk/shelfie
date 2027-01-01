@@ -71,14 +71,14 @@ fun LazyListScope.libraryShelvesItems(
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(
-                    selected = shelfStyle == ShelfViewStyle.SPINE_3D,
-                    onClick = { onShelfStyleChange(ShelfViewStyle.SPINE_3D) },
+                    selected = shelfStyle == ShelfViewStyle.SPINE,
+                    onClick = { onShelfStyleChange(ShelfViewStyle.SPINE) },
                     label = { Text(stringResource(R.string.shelf_style_spine), maxLines = 1, softWrap = false) }
                 )
                 FilterChip(
-                    selected = shelfStyle == ShelfViewStyle.FLAT_COVERS,
-                    onClick = { onShelfStyleChange(ShelfViewStyle.FLAT_COVERS) },
-                    label = { Text(stringResource(R.string.shelf_style_flat), maxLines = 1, softWrap = false) }
+                    selected = shelfStyle == ShelfViewStyle.COVER,
+                    onClick = { onShelfStyleChange(ShelfViewStyle.COVER) },
+                    label = { Text(stringResource(R.string.shelf_style_cover), maxLines = 1, softWrap = false) }
                 )
             }
             LazyRow(
@@ -247,8 +247,8 @@ private fun ShelfRowCard(
             modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = if (isEmpty) 8.dp else 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -316,7 +316,7 @@ private fun ShelfRowCard(
                 }
             }
 
-            if (!isEmpty && shelfStyle == ShelfViewStyle.SPINE_3D) {
+            if (!isEmpty && shelfStyle == ShelfViewStyle.SPINE) {
                 SpineShelfRow(books = books, onBookClick = onBookClick)
             } else if (!isEmpty) {
                 LazyRow(

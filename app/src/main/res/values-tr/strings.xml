@@ -257,8 +257,8 @@
   <string name="library_filter_all_count">Tümü (%1$d)</string>
   <string name="library_filter_owned_count">Bende Olanlar (%1$d)</string>
   <string name="library_filter_wishlist_count">İstek Listesi (%1$d)</string>
-  <string name="shelf_style_spine">3B sırt</string>
-  <string name="shelf_style_flat">Düz kapak</string>
+  <string name="shelf_style_spine">Sırt görünümü</string>
+  <string name="shelf_style_cover">Kapak görünümü</string>
   <string name="shelf_name_title">%1$d. rafı adlandır</string>
   <string name="shelf_name_hint">Raf adı (isteğe bağlı)</string>
   <string name="shelf_name_presets">Hazır adlar</string>

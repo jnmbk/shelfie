@@ -3,14 +3,14 @@ package com.shelfie.app.domain.model
 import kotlin.math.pow
 
 /**
- * Pure helpers for the 3D spine shelf view: deterministic book sizes, spine colors and
+ * Pure helpers for the 2D spine shelf view: deterministic book sizes, spine colors and
  * WCAG-based text colors. Colors are plain 0xRRGGBB integers (alpha ignored).
  */
 object SpineStyle {
-    const val MIN_WIDTH_DP = 30
-    const val MAX_WIDTH_DP = 46
-    const val MIN_HEIGHT_DP = 104
-    const val MAX_HEIGHT_DP = 136
+    const val MIN_WIDTH_DP = 24
+    const val MAX_WIDTH_DP = 34
+    const val MIN_HEIGHT_DP = 96
+    const val MAX_HEIGHT_DP = 122
 
     private const val WHITE = 0xFFFFFF
     private const val NEAR_BLACK = 0x1B1B1B

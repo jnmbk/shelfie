@@ -6,8 +6,16 @@ enum class BookStatus {
 }
 
 enum class ShelfViewStyle {
-    SPINE_3D,
-    FLAT_COVERS
+    SPINE,
+    COVER;
+
+    companion object {
+        fun fromStoredName(raw: String?): ShelfViewStyle = when (raw) {
+            COVER.name, "FLAT_COVERS" -> COVER
+            SPINE.name, "SPINE_3D", null -> SPINE
+            else -> SPINE
+        }
+    }
 }
 
 enum class LibraryViewMode {

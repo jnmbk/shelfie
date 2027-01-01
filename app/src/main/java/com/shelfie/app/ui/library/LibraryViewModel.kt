@@ -58,7 +58,7 @@ data class LibraryUiState(
     val filter: LibraryFilter = LibraryFilter.ALL,
     val sort: LibrarySort = LibrarySort.RECENT,
     val viewMode: LibraryViewMode = LibraryViewMode.LIST,
-    val shelvesViewStyle: ShelfViewStyle = ShelfViewStyle.SPINE_3D,
+    val shelvesViewStyle: ShelfViewStyle = ShelfViewStyle.SPINE,
     val defaultShelfLabel: String = "",
     val catalogResults: List<CatalogBook> = emptyList(),
     val isSearchingCatalog: Boolean = false,
