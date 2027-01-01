@@ -52,12 +52,19 @@ fun BookCoverThumbnail(
     height: Dp = 84.dp,
     cornerRadius: Dp = 8.dp
 ) {
+    BookCoverFill(
+        title = title,
+        coverUrl = coverUrl,
+        modifier = modifier.size(width = width, height = height),
+        cornerRadius = cornerRadius
+    )
+}
+
+@Composable
+fun BookCoverFill(title: String, coverUrl: String?, modifier: Modifier = Modifier, cornerRadius: Dp = 8.dp) {
     val shape = RoundedCornerShape(cornerRadius)
     Box(
-        modifier =
-        modifier
-            .size(width = width, height = height)
-            .clip(shape)
+        modifier = modifier.clip(shape)
     ) {
         if (!coverUrl.isNullOrBlank()) {
             SubcomposeAsyncImage(
