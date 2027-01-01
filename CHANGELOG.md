@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.1.3](https://github.com/jnmbk/shelfie/compare/v0.1.2...v0.1.3) (2027-01-01)
+
+
+### Features
+
+* **matching:** add spaceless fuzzy title matching and sliding-window fallback queries ([5cf1007](https://github.com/jnmbk/shelfie/commit/5cf100727e38a54861ba69ec3a8f38cd2d57e36b))
+* **network:** add Goodreads catalog client for Turkish book search and author works ([ae0139f](https://github.com/jnmbk/shelfie/commit/ae0139f207860fdfc639a4b5d38a4ac552769014))
+
+
+### Bug Fixes
+
+* **scanner:** tighten vertical spine stacking to avoid merging adjacent similar-colored books ([4b00b12](https://github.com/jnmbk/shelfie/commit/4b00b12c932ba331121fb298075b5cf6a1b8e562))
+
 ## [0.1.2](https://github.com/jnmbk/shelfie/compare/v0.1.1...v0.1.2) (2026-12-31)
 
 
