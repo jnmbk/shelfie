@@ -6,6 +6,8 @@ import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
@@ -16,16 +18,20 @@ class MlKitTextExtractor {
 
     /**
      * Runs ML Kit Latin OCR across 270, 90, and 0 degrees on a contrast-enhanced bitmap,
-     * extracting individual Text.Line items (instead of multi-book TextBlocks), filtering
-     * out steeply angled cross-spine reads and sampling each line's tight spine background color.
+     * extracting individual Text.Line items, reporting per-orientation progress, and respecting
+     * coroutine cancellation between passes.
      */
-    suspend fun extractBlocksMultiOrientation(bitmap: Bitmap): List<OcrBlock> = withContext(Dispatchers.Default) {
+    suspend fun extractBlocksMultiOrientation(
+        bitmap: Bitmap,
+        onOrientationProgress: (completed: Int, total: Int) -> Unit = { _, _ -> }
+    ): List<OcrBlock> = withContext(Dispatchers.Default) {
         val allLines = mutableListOf<OcrBlock>()
         val enhanced = ShelfImageDecoder.enhanceForOcr(bitmap)
         val orientations = listOf(270, 90, 0)
 
         try {
-            for (degrees in orientations) {
+            orientations.forEachIndexed { index, degrees ->
+                currentCoroutineContext().ensureActive()
                 val ocrBitmap =
                     if (degrees == 0) {
                         enhanced
@@ -42,6 +48,8 @@ class MlKitTextExtractor {
                 try {
                     val inputImage = InputImage.fromBitmap(ocrBitmap, 0)
                     val visionText = recognizer.process(inputImage).await()
+                    currentCoroutineContext().ensureActive()
+
                     for (block in visionText.textBlocks) {
                         for (line in block.lines) {
                             val angle = line.angle
@@ -82,6 +90,7 @@ class MlKitTextExtractor {
                     if (ocrBitmap !== enhanced) ocrBitmap.recycle()
                     if (colorBitmap !== bitmap) colorBitmap.recycle()
                 }
+                onOrientationProgress(index + 1, orientations.size)
             }
         } finally {
             if (enhanced !== bitmap) enhanced.recycle()
