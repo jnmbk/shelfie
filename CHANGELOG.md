@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.1.6](https://github.com/jnmbk/shelfie/compare/v0.1.5...v0.1.6) (2027-01-01)
+
+
+### Features
+
+* **data:** add bookcases schema with v1-to-v2 migration, shelf assignments, and wishlist deduplication ([805267f](https://github.com/jnmbk/shelfie/commit/805267fcd2b27ea8b472823704ba25b19fa76a2a))
+* **library:** add swipe-to-delete with undo, compact collapsible stats, 3-col cover edit mode, and shelves view ([25d11f6](https://github.com/jnmbk/shelfie/commit/25d11f6785487e696ae70b620b2456acd15d5516))
+* **ui:** integrate bookcase-shelf picker across forms, detail, and scan plus duplicate notices ([0ca628f](https://github.com/jnmbk/shelfie/commit/0ca628f37e62fb1676faf07f06d5d6857530781c))
+
 ## [0.1.5](https://github.com/jnmbk/shelfie/compare/v0.1.4...v0.1.5) (2027-01-01)
 
 
