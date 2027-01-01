@@ -42,6 +42,7 @@ data class BookCandidate(
     val source: RecognitionSource = RecognitionSource.ML_KIT_OCR,
     val rawExtractedText: String = "",
     val sourcePhotoIndex: Int = 0,
+    val orderInPhoto: Int = 0,
     val alreadyInLibrary: Boolean = false,
     val selected: Boolean = !alreadyInLibrary
 )

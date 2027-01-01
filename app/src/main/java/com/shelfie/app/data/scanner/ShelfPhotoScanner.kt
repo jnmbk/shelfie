@@ -1,10 +1,12 @@
 package com.shelfie.app.data.scanner
 
 import android.content.Context
-import android.graphics.Bitmap
 import android.net.Uri
 import com.shelfie.app.data.local.UserPreferences
 import com.shelfie.app.data.remote.BookCatalogService
+import com.shelfie.app.data.remote.CachingBookCatalogService
+import com.shelfie.app.data.remote.CatalogRateLimitBus
+import com.shelfie.app.data.remote.CatalogRateLimitListener
 import com.shelfie.app.domain.matching.AuthorBibliographyMatcher
 import com.shelfie.app.domain.matching.FuzzyBookMatcher
 import com.shelfie.app.domain.matching.ScoredCatalogMatch
@@ -14,14 +16,27 @@ import com.shelfie.app.domain.model.BookCandidate
 import com.shelfie.app.domain.model.CatalogBook
 import com.shelfie.app.domain.model.RecognitionSource
 import com.shelfie.app.domain.model.ScanMode
+import com.shelfie.app.domain.scanner.AdaptiveConcurrencyLimiter
 import com.shelfie.app.domain.scanner.ScanProgress
 import com.shelfie.app.domain.scanner.ScanProgressCalculator
 import com.shelfie.app.domain.scanner.ScanStage
+import java.util.Collections
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.max
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
 data class ShelfScanOutcome(
@@ -32,12 +47,24 @@ data class ShelfScanOutcome(
     val errorMessage: String? = null
 )
 
+private data class ExtractedRawBook(
+    val title: String,
+    val authorHint: String?,
+    val isbn: String?,
+    val rawText: String,
+    val confidence: Float,
+    val dominantSpineRgb: Int?,
+    val source: RecognitionSource,
+    val alwaysKeep: Boolean
+)
+
 class ShelfPhotoScanner(
     private val context: Context,
     private val mlKitTextExtractor: MlKitTextExtractor,
     private val geminiVisionBookClient: GeminiVisionBookClient,
     private val catalogService: BookCatalogService,
-    private val coverColorSampler: BookCoverColorSampler? = null
+    private val coverColorSampler: BookCoverColorSampler? = null,
+    private val rateLimitBus: CatalogRateLimitBus? = null
 ) {
     suspend fun scanPhotos(
         photoUris: List<Uri>,
@@ -50,138 +77,275 @@ class ShelfPhotoScanner(
             return@withContext ShelfScanOutcome(candidates = emptyList())
         }
 
-        val accumulatedCandidates = mutableListOf<BookCandidate>()
-        var usedGemini = false
-        var usedGeminiFallback = false
-        var processedPhotos = 0
-        var lastError: String? = null
-        var lastFraction = 0f
+        val scanCatalogService = CachingBookCatalogService(catalogService)
+        val bookLimiter =
+            AdaptiveConcurrencyLimiter(
+                maxPermits = DEFAULT_BOOK_CONCURRENCY,
+                throttledPermits = THROTTLED_BOOK_CONCURRENCY
+            )
+        val rateLimitListener =
+            object : CatalogRateLimitListener {
+                override fun onCatalogRateLimited(host: String) {
+                    bookLimiter.onRateLimited()
+                }
 
-        fun emitProgress(
-            photoIndexZeroBased: Int,
-            stage: ScanStage,
-            subFraction: Float = 0f,
-            ocrCompleted: Int = 0,
-            ocrTotal: Int = 3,
-            matchedItems: Int = 0,
-            totalItems: Int = 0,
-            activeBookLabel: String? = null,
-            geminiActive: Boolean = usedGemini
-        ) {
+                override fun onCatalogRequestSucceeded(host: String) {
+                    bookLimiter.onSuccess()
+                }
+            }
+        rateLimitBus?.register(rateLimitListener)
+
+        val accumulatedCandidates = mutableListOf<BookCandidate>()
+        val candidatesLock = Any()
+        val usedGemini = AtomicBoolean(false)
+        val usedGeminiFallback = AtomicBoolean(false)
+        val processedPhotos = AtomicInteger(0)
+        val lastError = AtomicReference<String?>(null)
+
+        val progressLock = Any()
+        val photoFractions = FloatArray(photoUris.size)
+        var lastFraction = 0f
+        var highestPhotoStarted = 0
+        var lastRecognitionStage = ScanStage.READING_IMAGE
+        var lastOcrCompleted = 0
+        var lastOcrTotal = 3
+        var totalDiscoveredBooks = 0
+        var totalMatchedBooks = 0
+        var activeMatchingWorkers = 0
+        var latestBookLabel: String? = null
+
+        fun emitSnapshotLocked(finalizingSub: Float? = null) {
             val nextFraction =
-                ScanProgressCalculator.computeFraction(
-                    photoIndexZeroBased = photoIndexZeroBased,
-                    totalPhotos = photoUris.size,
-                    stage = stage,
-                    subFraction = subFraction,
+                ScanProgressCalculator.computeAggregateFraction(
+                    photoFractions = photoFractions,
+                    finalizingSubFraction = finalizingSub,
                     previousFraction = lastFraction
                 )
             lastFraction = nextFraction
+
+            val effectiveStage =
+                when {
+                    finalizingSub != null -> ScanStage.FINALIZING
+                    activeMatchingWorkers > 0 ||
+                        (totalDiscoveredBooks > 0 && totalMatchedBooks < totalDiscoveredBooks) ->
+                        ScanStage.MATCHING_CATALOG
+                    else -> lastRecognitionStage
+                }
+
+            val detectedSize = synchronized(candidatesLock) { accumulatedCandidates.size }
             onProgress(
                 ScanProgress(
-                    currentPhotoIndex = (photoIndexZeroBased + 1).coerceIn(1, photoUris.size),
+                    currentPhotoIndex = (highestPhotoStarted + 1).coerceIn(1, photoUris.size),
                     totalPhotos = photoUris.size,
-                    stage = stage,
+                    stage = effectiveStage,
                     progressFraction = nextFraction,
-                    ocrOrientationsCompleted = ocrCompleted,
-                    ocrOrientationsTotal = ocrTotal,
-                    matchedItemsInPhoto = matchedItems,
-                    totalItemsInPhoto = totalItems,
-                    activeBookLabel = activeBookLabel,
-                    detectedCount = accumulatedCandidates.size,
-                    usedGemini = geminiActive
+                    ocrOrientationsCompleted = lastOcrCompleted,
+                    ocrOrientationsTotal = lastOcrTotal,
+                    matchedItemsInPhoto = totalMatchedBooks,
+                    totalItemsInPhoto = totalDiscoveredBooks,
+                    activeBookLabel = latestBookLabel,
+                    detectedCount = detectedSize,
+                    usedGemini = usedGemini.get(),
+                    activeParallelWorkers = activeMatchingWorkers,
+                    isRateLimited = bookLimiter.isThrottled()
                 )
             )
         }
 
-        photoUris.forEachIndexed { photoIndex, uri ->
-            currentCoroutineContext().ensureActive()
-            emitProgress(
-                photoIndexZeroBased = photoIndex,
-                stage = ScanStage.READING_IMAGE,
-                subFraction = 0.1f
-            )
-
-            val bitmap = ShelfImageDecoder.decodeOrientedBitmap(context, uri)
-            if (bitmap == null) {
-                processedPhotos++
-                return@forEachIndexed
-            }
-
-            emitProgress(
-                photoIndexZeroBased = photoIndex,
-                stage = ScanStage.READING_IMAGE,
-                subFraction = 1.0f
-            )
-
-            try {
-                val photoCandidates =
-                    scanSingleBitmap(
-                        bitmap = bitmap,
-                        photoIndex = photoIndex,
-                        preferences = preferences,
-                        emitProgress = { stage, sub, ocrDone, ocrTot, matched, total, label, gemini ->
-                            emitProgress(
-                                photoIndexZeroBased = photoIndex,
-                                stage = stage,
-                                subFraction = sub,
-                                ocrCompleted = ocrDone,
-                                ocrTotal = ocrTot,
-                                matchedItems = matched,
-                                totalItems = total,
-                                activeBookLabel = label,
-                                geminiActive = gemini
-                            )
-                        },
-                        onCandidateResolved = { candidate ->
-                            accumulatedCandidates.add(candidate)
-                            onCandidateFound(candidate)
-                        },
-                        onGeminiSucceeded = { usedGemini = true },
-                        onGeminiFallback = { err ->
-                            usedGeminiFallback = true
-                            lastError = err
-                        }
-                    )
-                if (photoCandidates.isEmpty()) {
-                    emitProgress(
-                        photoIndexZeroBased = photoIndex,
-                        stage = ScanStage.MATCHING_CATALOG,
-                        subFraction = 1.0f
-                    )
+        fun updatePhotoStage(
+            photoIndex: Int,
+            stage: ScanStage,
+            subFraction: Float,
+            ocrCompleted: Int? = null,
+            ocrTotal: Int? = null
+        ) {
+            synchronized(progressLock) {
+                highestPhotoStarted = max(highestPhotoStarted, photoIndex)
+                val local = ScanProgressCalculator.computePhotoLocalFraction(stage, subFraction)
+                photoFractions[photoIndex] = max(photoFractions[photoIndex], local)
+                if (stage != ScanStage.MATCHING_CATALOG) {
+                    lastRecognitionStage = stage
                 }
-                processedPhotos++
-            } finally {
-                bitmap.recycle()
+                if (ocrCompleted != null) lastOcrCompleted = ocrCompleted
+                if (ocrTotal != null) lastOcrTotal = ocrTotal
+                emitSnapshotLocked()
             }
         }
 
-        currentCoroutineContext().ensureActive()
-        emitProgress(
-            photoIndexZeroBased = photoUris.size - 1,
-            stage = ScanStage.FINALIZING,
-            subFraction = 0.5f
-        )
+        fun registerPhotoDiscoveredBooks(photoIndex: Int, bookCount: Int) {
+            synchronized(progressLock) {
+                highestPhotoStarted = max(highestPhotoStarted, photoIndex)
+                totalDiscoveredBooks += bookCount
+                emitSnapshotLocked()
+            }
+        }
 
-        val deduplicated =
-            AuthorBibliographyMatcher.deduplicateAndAnnotateCandidates(
-                candidates = accumulatedCandidates,
-                existingLibraryBooks = existingBooks
+        fun onBookWorkerStarted(bookTitle: String) {
+            synchronized(progressLock) {
+                activeMatchingWorkers++
+                if (latestBookLabel.isNullOrBlank()) {
+                    latestBookLabel = bookTitle
+                }
+                emitSnapshotLocked()
+            }
+        }
+
+        fun onBookWorkerCompleted(photoIndex: Int, doneInPhoto: Int, totalInPhoto: Int, resolvedTitle: String) {
+            synchronized(progressLock) {
+                totalMatchedBooks++
+                latestBookLabel = resolvedTitle
+                val sub = doneInPhoto.toFloat() / totalInPhoto.coerceAtLeast(1).toFloat()
+                val local = ScanProgressCalculator.computePhotoLocalFraction(ScanStage.MATCHING_CATALOG, sub)
+                photoFractions[photoIndex] = max(photoFractions[photoIndex], local)
+                emitSnapshotLocked()
+            }
+        }
+
+        fun onBookWorkerExited() {
+            synchronized(progressLock) {
+                if (activeMatchingWorkers > 0) {
+                    activeMatchingWorkers--
+                }
+                emitSnapshotLocked()
+            }
+        }
+
+        val shouldTryGemini =
+            when (preferences.scanMode) {
+                ScanMode.GEMINI_VISION -> preferences.hasGeminiApiKey
+                ScanMode.AUTO -> preferences.hasGeminiApiKey
+                ScanMode.ON_DEVICE_OCR -> false
+            }
+
+        // Pipelined producer-consumer:
+        // - ML Kit OCR runs 1 photo at a time to stay RAM-safe while prior photos match books in parallel.
+        // - Gemini Vision sends up to 2 compressed JPEGs concurrently, releasing bitmaps before network I/O.
+        val recognitionSemaphore = Semaphore(if (shouldTryGemini) MAX_GEMINI_CONCURRENCY else MAX_OCR_CONCURRENCY)
+        val ocrMutex = Mutex()
+
+        try {
+            coroutineScope {
+                val matchingJobs = Collections.synchronizedList(mutableListOf<Job>())
+
+                val photoJobs =
+                    photoUris.mapIndexed { photoIndex, uri ->
+                        launch {
+                            currentCoroutineContext().ensureActive()
+                            val extractedItems =
+                                recognitionSemaphore.withPermit {
+                                    extractItemsFromPhoto(
+                                        uri = uri,
+                                        photoIndex = photoIndex,
+                                        preferences = preferences,
+                                        shouldTryGemini = shouldTryGemini,
+                                        ocrMutex = ocrMutex,
+                                        updatePhotoStage = ::updatePhotoStage,
+                                        onGeminiSucceeded = { usedGemini.set(true) },
+                                        onGeminiFallback = { err ->
+                                            usedGeminiFallback.set(true)
+                                            lastError.set(err)
+                                        }
+                                    )
+                                }
+
+                            if (extractedItems.isEmpty()) {
+                                updatePhotoStage(photoIndex, ScanStage.MATCHING_CATALOG, 1.0f)
+                                processedPhotos.incrementAndGet()
+                                return@launch
+                            }
+
+                            registerPhotoDiscoveredBooks(photoIndex, extractedItems.size)
+                            val doneInPhotoCounter = AtomicInteger(0)
+                            val totalInPhoto = extractedItems.size
+
+                            extractedItems.forEachIndexed { orderInPhoto, rawItem ->
+                                val job =
+                                    launch {
+                                        bookLimiter.withPermit {
+                                            currentCoroutineContext().ensureActive()
+                                            onBookWorkerStarted(rawItem.title)
+                                            try {
+                                                val enriched =
+                                                    enrichCandidate(
+                                                        catalog = scanCatalogService,
+                                                        title = rawItem.title,
+                                                        authorHint = rawItem.authorHint,
+                                                        isbn = rawItem.isbn,
+                                                        rawText = rawItem.rawText,
+                                                        baseConfidence = rawItem.confidence,
+                                                        spineRgb = rawItem.dominantSpineRgb,
+                                                        source = rawItem.source,
+                                                        photoIndex = photoIndex,
+                                                        orderInPhoto = orderInPhoto
+                                                    )
+                                                val hasCatalogMatch =
+                                                    !enriched.coverUrl.isNullOrBlank() ||
+                                                        !enriched.workKey.isNullOrBlank() ||
+                                                        !enriched.isbn.isNullOrBlank() ||
+                                                        enriched.author.isNotBlank()
+                                                if (rawItem.alwaysKeep ||
+                                                    hasCatalogMatch ||
+                                                    rawItem.title.length >= 5
+                                                ) {
+                                                    synchronized(candidatesLock) {
+                                                        accumulatedCandidates.add(enriched)
+                                                    }
+                                                    onCandidateFound(enriched)
+                                                }
+                                                val doneCount = doneInPhotoCounter.incrementAndGet()
+                                                onBookWorkerCompleted(
+                                                    photoIndex = photoIndex,
+                                                    doneInPhoto = doneCount,
+                                                    totalInPhoto = totalInPhoto,
+                                                    resolvedTitle = enriched.title
+                                                )
+                                            } finally {
+                                                onBookWorkerExited()
+                                            }
+                                        }
+                                    }
+                                matchingJobs.add(job)
+                            }
+                            processedPhotos.incrementAndGet()
+                        }
+                    }
+
+                photoJobs.joinAll()
+                matchingJobs.toList().joinAll()
+            }
+
+            currentCoroutineContext().ensureActive()
+            synchronized(progressLock) {
+                emitSnapshotLocked(finalizingSub = 0.5f)
+            }
+
+            val orderedCandidates =
+                synchronized(candidatesLock) {
+                    accumulatedCandidates.sortedWith(
+                        compareBy<BookCandidate>({ it.sourcePhotoIndex }, { it.orderInPhoto })
+                    )
+                }
+
+            val deduplicated =
+                AuthorBibliographyMatcher.deduplicateAndAnnotateCandidates(
+                    candidates = orderedCandidates,
+                    existingLibraryBooks = existingBooks
+                )
+
+            synchronized(progressLock) {
+                emitSnapshotLocked(finalizingSub = 1.0f)
+            }
+
+            ShelfScanOutcome(
+                candidates = deduplicated,
+                usedGemini = usedGemini.get(),
+                usedGeminiFallbackToOcr = usedGeminiFallback.get(),
+                processedPhotos = processedPhotos.get(),
+                errorMessage = lastError.get()
             )
-
-        emitProgress(
-            photoIndexZeroBased = photoUris.size - 1,
-            stage = ScanStage.FINALIZING,
-            subFraction = 1.0f
-        )
-
-        ShelfScanOutcome(
-            candidates = deduplicated,
-            usedGemini = usedGemini,
-            usedGeminiFallbackToOcr = usedGeminiFallback,
-            processedPhotos = processedPhotos,
-            errorMessage = lastError
-        )
+        } finally {
+            rateLimitBus?.unregister(rateLimitListener)
+        }
     }
 
     suspend fun lookupByIsbn(isbn: String, existingBooks: List<Book>): BookCandidate? = withContext(Dispatchers.IO) {
@@ -207,35 +371,42 @@ class ShelfPhotoScanner(
             ).firstOrNull()
     }
 
-    private suspend fun scanSingleBitmap(
-        bitmap: Bitmap,
+    private suspend fun extractItemsFromPhoto(
+        uri: Uri,
         photoIndex: Int,
         preferences: UserPreferences,
-        emitProgress: (
+        shouldTryGemini: Boolean,
+        ocrMutex: Mutex,
+        updatePhotoStage: (
+            photoIndex: Int,
             stage: ScanStage,
             subFraction: Float,
-            ocrCompleted: Int,
-            ocrTotal: Int,
-            matchedItems: Int,
-            totalItems: Int,
-            activeBookLabel: String?,
-            geminiActive: Boolean
+            ocrCompleted: Int?,
+            ocrTotal: Int?
         ) -> Unit,
-        onCandidateResolved: (BookCandidate) -> Unit,
         onGeminiSucceeded: () -> Unit,
         onGeminiFallback: (String?) -> Unit
-    ): List<BookCandidate> {
-        val shouldTryGemini =
-            when (preferences.scanMode) {
-                ScanMode.GEMINI_VISION -> preferences.hasGeminiApiKey
-                ScanMode.AUTO -> preferences.hasGeminiApiKey
-                ScanMode.ON_DEVICE_OCR -> false
-            }
+    ): List<ExtractedRawBook> {
+        currentCoroutineContext().ensureActive()
+        updatePhotoStage(photoIndex, ScanStage.READING_IMAGE, 0.1f, null, null)
 
         if (shouldTryGemini) {
+            // Decode and immediately release the bitmap before network I/O so up to 2 concurrent
+            // Gemini requests never hold full-resolution bitmaps in memory simultaneously.
+            val jpegBytes =
+                ocrMutex.withLock {
+                    currentCoroutineContext().ensureActive()
+                    val bitmap = ShelfImageDecoder.decodeOrientedBitmap(context, uri) ?: return@withLock null
+                    try {
+                        updatePhotoStage(photoIndex, ScanStage.READING_IMAGE, 1.0f, null, null)
+                        ShelfImageDecoder.compressToJpeg(bitmap)
+                    } finally {
+                        bitmap.recycle()
+                    }
+                } ?: return emptyList()
+
             currentCoroutineContext().ensureActive()
-            emitProgress(ScanStage.RUNNING_GEMINI, 0.15f, 0, 3, 0, 0, null, true)
-            val jpegBytes = ShelfImageDecoder.compressToJpeg(bitmap)
+            updatePhotoStage(photoIndex, ScanStage.RUNNING_GEMINI, 0.25f, null, null)
             val geminiResult =
                 geminiVisionBookClient.recognizeBooks(
                     imageJpegBytes = jpegBytes,
@@ -247,123 +418,70 @@ class ShelfPhotoScanner(
             val detected = geminiResult.getOrNull()
             if (detected != null) {
                 onGeminiSucceeded()
-                emitProgress(ScanStage.RUNNING_GEMINI, 1.0f, 0, 3, 0, detected.size, null, true)
-                val resolved = mutableListOf<BookCandidate>()
-                val total = detected.size
-                detected.forEachIndexed { index, item ->
-                    currentCoroutineContext().ensureActive()
-                    emitProgress(
-                        ScanStage.MATCHING_CATALOG,
-                        index.toFloat() / total.coerceAtLeast(1).toFloat(),
-                        0,
-                        3,
-                        index,
-                        total,
-                        item.title,
-                        true
-                    )
-                    val enriched =
-                        enrichCandidate(
-                            title = item.title,
-                            authorHint = item.author.takeIf { it.isNotBlank() },
-                            isbn = item.isbn,
-                            rawText = "${item.title} ${item.author}".trim(),
-                            baseConfidence = item.confidence,
-                            spineRgb = item.dominantSpineRgb,
-                            source = RecognitionSource.GEMINI_VISION,
-                            photoIndex = photoIndex
-                        )
-                    resolved.add(enriched)
-                    onCandidateResolved(enriched)
-                    emitProgress(
-                        ScanStage.MATCHING_CATALOG,
-                        (index + 1).toFloat() / total.coerceAtLeast(1).toFloat(),
-                        0,
-                        3,
-                        index + 1,
-                        total,
-                        enriched.title,
-                        true
+                updatePhotoStage(photoIndex, ScanStage.RUNNING_GEMINI, 1.0f, null, null)
+                return detected.map { item ->
+                    ExtractedRawBook(
+                        title = item.title,
+                        authorHint = item.author.takeIf { it.isNotBlank() },
+                        isbn = item.isbn,
+                        rawText = "${item.title} ${item.author}".trim(),
+                        confidence = item.confidence,
+                        dominantSpineRgb = item.dominantSpineRgb,
+                        source = RecognitionSource.GEMINI_VISION,
+                        alwaysKeep = true
                     )
                 }
-                return resolved
             }
 
+            onGeminiFallback(geminiResult.exceptionOrNull()?.message)
             if (preferences.scanMode == ScanMode.GEMINI_VISION) {
-                onGeminiFallback(geminiResult.exceptionOrNull()?.message)
                 return emptyList()
             }
-            onGeminiFallback(geminiResult.exceptionOrNull()?.message)
         }
 
-        currentCoroutineContext().ensureActive()
-        emitProgress(ScanStage.RUNNING_OCR, 0.05f, 0, 3, 0, 0, null, false)
-        val ocrBlocks =
-            mlKitTextExtractor.extractBlocksMultiOrientation(bitmap) { completed, total ->
-                emitProgress(
-                    ScanStage.RUNNING_OCR,
-                    completed.toFloat() / total.coerceAtLeast(1).toFloat() * 0.90f,
-                    completed,
-                    total,
-                    0,
-                    0,
-                    null,
-                    false
-                )
-            }
-        currentCoroutineContext().ensureActive()
-        val spineCandidates = SpineCandidateExtractor.extractCandidates(ocrBlocks)
-        emitProgress(ScanStage.RUNNING_OCR, 1.0f, 3, 3, 0, spineCandidates.size, null, false)
-
-        val resolved = mutableListOf<BookCandidate>()
-        val totalSpines = spineCandidates.size
-        spineCandidates.forEachIndexed { index, spine ->
+        // Guard on-device OCR with ocrMutex so at most one full-resolution bitmap runs ML Kit at a time.
+        return ocrMutex.withLock {
             currentCoroutineContext().ensureActive()
-            emitProgress(
-                ScanStage.MATCHING_CATALOG,
-                index.toFloat() / totalSpines.coerceAtLeast(1).toFloat(),
-                3,
-                3,
-                index,
-                totalSpines,
-                spine.queryTitle,
-                false
-            )
-            val enriched =
-                enrichCandidate(
-                    title = spine.queryTitle,
-                    authorHint = spine.authorHint,
-                    isbn = spine.isbn,
-                    rawText = spine.rawText,
-                    baseConfidence = spine.confidence,
-                    spineRgb = spine.dominantSpineRgb,
-                    source = RecognitionSource.ML_KIT_OCR,
-                    photoIndex = photoIndex
-                )
-            val hasCatalogMatch =
-                !enriched.coverUrl.isNullOrBlank() ||
-                    !enriched.workKey.isNullOrBlank() ||
-                    !enriched.isbn.isNullOrBlank() ||
-                    enriched.author.isNotBlank()
-            if (hasCatalogMatch || spine.queryTitle.length >= 5) {
-                resolved.add(enriched)
-                onCandidateResolved(enriched)
+            val bitmap = ShelfImageDecoder.decodeOrientedBitmap(context, uri) ?: return@withLock emptyList()
+            try {
+                updatePhotoStage(photoIndex, ScanStage.READING_IMAGE, 1.0f, null, null)
+                currentCoroutineContext().ensureActive()
+                updatePhotoStage(photoIndex, ScanStage.RUNNING_OCR, 0.05f, 0, 3)
+
+                val ocrBlocks =
+                    mlKitTextExtractor.extractBlocksMultiOrientation(bitmap) { completed, total ->
+                        updatePhotoStage(
+                            photoIndex,
+                            ScanStage.RUNNING_OCR,
+                            completed.toFloat() / total.coerceAtLeast(1).toFloat() * 0.90f,
+                            completed,
+                            total
+                        )
+                    }
+                currentCoroutineContext().ensureActive()
+                val spineCandidates = SpineCandidateExtractor.extractCandidates(ocrBlocks)
+                updatePhotoStage(photoIndex, ScanStage.RUNNING_OCR, 1.0f, 3, 3)
+
+                spineCandidates.map { spine ->
+                    ExtractedRawBook(
+                        title = spine.queryTitle,
+                        authorHint = spine.authorHint,
+                        isbn = spine.isbn,
+                        rawText = spine.rawText,
+                        confidence = spine.confidence,
+                        dominantSpineRgb = spine.dominantSpineRgb,
+                        source = RecognitionSource.ML_KIT_OCR,
+                        alwaysKeep = false
+                    )
+                }
+            } finally {
+                bitmap.recycle()
             }
-            emitProgress(
-                ScanStage.MATCHING_CATALOG,
-                (index + 1).toFloat() / totalSpines.coerceAtLeast(1).toFloat(),
-                3,
-                3,
-                index + 1,
-                totalSpines,
-                enriched.title,
-                false
-            )
         }
-        return resolved
     }
 
     private suspend fun enrichCandidate(
+        catalog: BookCatalogService,
         title: String,
         authorHint: String?,
         isbn: String?,
@@ -371,11 +489,13 @@ class ShelfPhotoScanner(
         baseConfidence: Float,
         spineRgb: Int?,
         source: RecognitionSource,
-        photoIndex: Int
+        photoIndex: Int,
+        orderInPhoto: Int
     ): BookCandidate {
         val scoredMatch =
             try {
                 findBestFuzzyCatalogMatch(
+                    catalog = catalog,
                     title = title,
                     authorHint = authorHint,
                     isbn = isbn,
@@ -405,7 +525,8 @@ class ShelfPhotoScanner(
                 colorMatchScore = scoredMatch.colorScore,
                 source = source,
                 rawExtractedText = rawText,
-                sourcePhotoIndex = photoIndex
+                sourcePhotoIndex = photoIndex,
+                orderInPhoto = orderInPhoto
             )
         } else {
             BookCandidate(
@@ -415,12 +536,14 @@ class ShelfPhotoScanner(
                 confidence = (baseConfidence - 0.15f).coerceAtLeast(0.30f),
                 source = source,
                 rawExtractedText = rawText,
-                sourcePhotoIndex = photoIndex
+                sourcePhotoIndex = photoIndex,
+                orderInPhoto = orderInPhoto
             )
         }
     }
 
     private suspend fun findBestFuzzyCatalogMatch(
+        catalog: BookCatalogService,
         title: String,
         authorHint: String?,
         isbn: String?,
@@ -443,13 +566,13 @@ class ShelfPhotoScanner(
 
         if (!isbn.isNullOrBlank()) {
             currentCoroutineContext().ensureActive()
-            catalogService.searchByIsbn(isbn)?.let { addAllUnique(listOf(it)) }
+            catalog.searchByIsbn(isbn)?.let { addAllUnique(listOf(it)) }
         }
 
         val searchQueries = FuzzyBookMatcher.generateSearchQueries(title, authorHint)
         for (searchQuery in searchQueries) {
             currentCoroutineContext().ensureActive()
-            val found = catalogService.searchBooks(searchQuery.query, searchQuery.authorHint, limit = 8)
+            val found = catalog.searchBooks(searchQuery.query, searchQuery.authorHint, limit = 8)
             addAllUnique(found)
 
             val preliminaryBest =
@@ -485,7 +608,7 @@ class ShelfPhotoScanner(
                     ?.titleScore ?: 0f
 
             if (currentBestTitle < 0.65f) {
-                val authorBooks = catalogService.searchBooks(authorHint, null, limit = 10)
+                val authorBooks = catalog.searchBooks(authorHint, null, limit = 10)
                 addAllUnique(authorBooks)
             }
         }
@@ -531,5 +654,12 @@ class ShelfPhotoScanner(
 
         val best = finalRanked.firstOrNull() ?: return null
         return best.takeIf { FuzzyBookMatcher.isAcceptableMatch(it) }
+    }
+
+    companion object {
+        const val DEFAULT_BOOK_CONCURRENCY = AdaptiveConcurrencyLimiter.DEFAULT_MAX_PERMITS
+        const val THROTTLED_BOOK_CONCURRENCY = AdaptiveConcurrencyLimiter.DEFAULT_THROTTLED_PERMITS
+        const val MAX_OCR_CONCURRENCY = 1
+        const val MAX_GEMINI_CONCURRENCY = 2
     }
 }

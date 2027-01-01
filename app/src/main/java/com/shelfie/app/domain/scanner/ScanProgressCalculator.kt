@@ -30,7 +30,9 @@ data class ScanProgress(
     val totalItemsInPhoto: Int = 0,
     val activeBookLabel: String? = null,
     val detectedCount: Int = 0,
-    val usedGemini: Boolean = false
+    val usedGemini: Boolean = false,
+    val activeParallelWorkers: Int = 0,
+    val isRateLimited: Boolean = false
 ) {
     val percent: Int get() = (progressFraction * 100f).roundToInt().coerceIn(0, 100)
 }
@@ -57,6 +59,48 @@ object ScanProgressCalculator {
     private const val MATCHING_END = 1.00f
 
     /**
+     * Computes a single photo's local progress fraction in [0f, 1f]:
+     * image prep (0%..8%), OCR/Gemini (8%..32%), catalog & cover color matching (32%..100%).
+     */
+    fun computePhotoLocalFraction(stage: ScanStage, subFraction: Float): Float {
+        val clampedSub = subFraction.coerceIn(0f, 1f)
+        return when (stage) {
+            ScanStage.READING_IMAGE ->
+                READING_START + (READING_END - READING_START) * clampedSub
+            ScanStage.RUNNING_GEMINI, ScanStage.RUNNING_OCR ->
+                READING_END + (RECOGNITION_END - READING_END) * clampedSub
+            ScanStage.MATCHING_CATALOG ->
+                RECOGNITION_END + (MATCHING_END - RECOGNITION_END) * clampedSub
+            ScanStage.FINALIZING -> 1.0f
+        }
+    }
+
+    /**
+     * Computes a strictly monotonic overall progress fraction in [0f, 1f] across pipelined
+     * photos by averaging each photo's local progress fraction into the 0..96% band and
+     * reserving 96..100% for final deduplication.
+     */
+    fun computeAggregateFraction(
+        photoFractions: FloatArray,
+        finalizingSubFraction: Float? = null,
+        previousFraction: Float = 0f
+    ): Float {
+        val raw =
+            if (finalizingSubFraction != null) {
+                PHOTOS_WEIGHT + (1.0f - PHOTOS_WEIGHT) * finalizingSubFraction.coerceIn(0f, 1f)
+            } else if (photoFractions.isEmpty()) {
+                0f
+            } else {
+                var sum = 0f
+                for (fraction in photoFractions) {
+                    sum += fraction.coerceIn(0f, 1f)
+                }
+                PHOTOS_WEIGHT * (sum / photoFractions.size.toFloat())
+            }
+        return max(previousFraction, raw).coerceIn(0f, 1f)
+    }
+
+    /**
      * Computes a strictly monotonic overall progress fraction in [0f, 1f] across all photos,
      * weighted by real wall-clock stages: image prep (8%), OCR/Gemini (24%), per-book catalog
      * and cover color matching (68%), plus final deduplication (4%).
@@ -78,16 +122,7 @@ object ScanProgressCalculator {
                 val safePhotoIdx = photoIndexZeroBased.coerceIn(0, safeTotalPhotos - 1)
                 val photoSlice = PHOTOS_WEIGHT / safeTotalPhotos.toFloat()
                 val photoBase = safePhotoIdx * photoSlice
-                val localFraction =
-                    when (stage) {
-                        ScanStage.READING_IMAGE ->
-                            READING_START + (READING_END - READING_START) * clampedSub
-                        ScanStage.RUNNING_GEMINI, ScanStage.RUNNING_OCR ->
-                            READING_END + (RECOGNITION_END - READING_END) * clampedSub
-                        ScanStage.MATCHING_CATALOG ->
-                            RECOGNITION_END + (MATCHING_END - RECOGNITION_END) * clampedSub
-                        ScanStage.FINALIZING -> 1.0f
-                    }
+                val localFraction = computePhotoLocalFraction(stage, clampedSub)
                 photoBase + photoSlice * localFraction
             }
 
