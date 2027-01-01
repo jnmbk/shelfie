@@ -29,6 +29,9 @@ interface BookDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(books: List<BookEntity>): List<Long>
 
+    @Query("UPDATE books SET coverColorRgb = :rgb WHERE id = :bookId")
+    suspend fun updateCoverColor(bookId: Long, rgb: Int)
+
     @Query("UPDATE books SET status = :status WHERE id = :bookId")
     suspend fun updateStatus(bookId: Long, status: String)
 

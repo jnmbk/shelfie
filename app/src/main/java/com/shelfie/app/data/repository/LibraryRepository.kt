@@ -36,7 +36,8 @@ class LibraryRepository(
     private val bookDao: BookDao,
     private val authorWorkCacheDao: AuthorWorkCacheDao,
     private val catalogService: BookCatalogService,
-    private val bookcaseDao: BookcaseDao? = null
+    private val bookcaseDao: BookcaseDao? = null,
+    private val coverColorSampler: com.shelfie.app.data.scanner.BookCoverColorSampler? = null
 ) {
     private val writeMutex = Mutex()
 
@@ -252,7 +253,7 @@ class LibraryRepository(
                         BookcaseNaming.MIN_SHELF_COUNT,
                         BookcaseNaming.MAX_SHELF_COUNT
                     )
-                )
+                ).let { it.copy(shelfNames = BookcaseNaming.sanitizeShelfNames(it.shelfNames, it.shelfCount)) }
             // Keep books safe: move books from removed upper shelves to "Unassigned" instead of deleting them.
             bookDao.clearShelvesAbove(clamped.id, clamped.shelfCount)
             dao.upsert(BookcaseEntity.fromDomain(clamped))
@@ -273,6 +274,44 @@ class LibraryRepository(
                     }
                 bookDao.upsertAll(refreshed)
             }
+        }
+    }
+
+    /** Sets (or clears when [name] is blank) the custom name of one shelf and refreshes book labels. */
+    suspend fun renameShelf(bookcaseId: Long, shelfNumber: Int, name: String) {
+        val dao = bookcaseDao ?: return
+        writeMutex.withLock {
+            val bookcase = dao.getBookcaseById(bookcaseId)?.toDomain() ?: return@withLock
+            val updatedNames = bookcase.shelfNames.toMutableMap()
+            val trimmed = name.trim()
+            if (trimmed.isBlank()) updatedNames.remove(shelfNumber) else updatedNames[shelfNumber] = trimmed
+            val updated = bookcase.copy(shelfNames = updatedNames)
+            dao.upsert(BookcaseEntity.fromDomain(updated))
+            val affected =
+                bookDao
+                    .getAllBooksOnce()
+                    .map { it.toDomain() }
+                    .filter { it.bookcaseId == bookcaseId && it.shelfNumber == shelfNumber }
+            if (affected.isNotEmpty()) {
+                val label = BookcaseNaming.formatShelfLocation(updated, shelfNumber)
+                bookDao.upsertAll(affected.map { BookEntity.fromDomain(it.copy(shelfLabel = label)) })
+            }
+        }
+    }
+
+    /** Downloads covers of books lacking a cached dominant color and stores the result (best effort). */
+    suspend fun backfillCoverColors(limit: Int = 10) {
+        val sampler = coverColorSampler ?: return
+        val pending =
+            bookDao
+                .getAllBooksOnce()
+                .filter { it.coverColorRgb == null && !it.coverUrl.isNullOrBlank() }
+                .take(limit)
+        if (pending.isEmpty()) return
+        val colors = sampler.fetchCoverColors(pending.mapNotNull { it.coverUrl }, maxConcurrentFetch = limit)
+        for (entity in pending) {
+            val rgb = colors[entity.coverUrl] ?: continue
+            bookDao.updateCoverColor(entity.id, rgb)
         }
     }
 

@@ -71,17 +71,19 @@ class AppContainer(context: Context) {
             goodreadsClient = goodreadsClient
         )
 
+    private val bookCoverColorSampler = BookCoverColorSampler(httpClient = httpClient)
+
     val libraryRepository: LibraryRepository =
         LibraryRepository(
             bookDao = database.bookDao(),
             authorWorkCacheDao = database.authorWorkCacheDao(),
             catalogService = catalogService,
-            bookcaseDao = database.bookcaseDao()
+            bookcaseDao = database.bookcaseDao(),
+            coverColorSampler = bookCoverColorSampler
         )
 
     private val mlKitTextExtractor = MlKitTextExtractor()
     private val geminiVisionBookClient = GeminiVisionBookClient(httpClient = httpClient, json = json)
-    private val bookCoverColorSampler = BookCoverColorSampler(httpClient = httpClient)
 
     val shelfPhotoScanner: ShelfPhotoScanner =
         ShelfPhotoScanner(

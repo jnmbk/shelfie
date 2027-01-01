@@ -13,7 +13,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CachedAuthorWorkEntity::class,
         BookcaseEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class ShelfieDatabase : RoomDatabase() {
@@ -50,12 +50,21 @@ abstract class ShelfieDatabase : RoomDatabase() {
                 }
             }
 
+        /** Adds named shelves to bookcases and a cached dominant cover color to books. */
+        val MIGRATION_2_3: Migration =
+            object : Migration(2, 3) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL("ALTER TABLE `bookcases` ADD COLUMN `shelfNamesJson` TEXT NOT NULL DEFAULT '{}'")
+                    db.execSQL("ALTER TABLE `books` ADD COLUMN `coverColorRgb` INTEGER DEFAULT NULL")
+                }
+            }
+
         fun create(context: Context): ShelfieDatabase = Room
             .databaseBuilder(
                 context.applicationContext,
                 ShelfieDatabase::class.java,
                 DB_NAME
-            ).addMigrations(MIGRATION_1_2)
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3)
             .fallbackToDestructiveMigration()
             .build()
     }

@@ -65,6 +65,7 @@ object LibraryDeduplicator {
             isbn = primary.isbn ?: secondary.isbn,
             publishedYear = primary.publishedYear ?: secondary.publishedYear,
             coverUrl = primary.coverUrl ?: secondary.coverUrl,
+            coverColorRgb = if (primary.coverUrl != null) primary.coverColorRgb else secondary.coverColorRgb,
             description = primary.description ?: secondary.description,
             bookcaseId = if (usePrimaryShelf) primary.bookcaseId else secondary.bookcaseId,
             shelfNumber = if (usePrimaryShelf) primary.shelfNumber else secondary.shelfNumber,

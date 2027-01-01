@@ -5,6 +5,11 @@ enum class BookStatus {
     WISHLIST
 }
 
+enum class ShelfViewStyle {
+    SPINE_3D,
+    FLAT_COVERS
+}
+
 enum class LibraryViewMode {
     LIST,
     COVER_GRID,
@@ -24,6 +29,7 @@ data class Book(
     val bookcaseId: Long? = null,
     val shelfNumber: Int? = null,
     val shelfLabel: String? = null,
+    val coverColorRgb: Int? = null,
     val notes: String? = null,
     val status: BookStatus = BookStatus.OWNED,
     val addedAtEpochMillis: Long = System.currentTimeMillis()

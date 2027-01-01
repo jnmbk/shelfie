@@ -1,12 +1,19 @@
 package com.shelfie.app.domain.model
 
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
+
 data class Bookcase(
     val id: Long = 0L,
     val code: String,
     val name: String = "",
     val shelfCount: Int = BookcaseNaming.DEFAULT_SHELF_COUNT,
-    val sortOrder: Int = 0
+    val sortOrder: Int = 0,
+    val shelfNames: Map<Int, String> = emptyMap()
 ) {
+    fun shelfName(shelfNumber: Int): String? = shelfNames[shelfNumber]?.takeIf { it.isNotBlank() }
+
     val displayLabel: String
         get() = if (name.isBlank()) code else "$code · $name"
 }
@@ -50,9 +57,36 @@ object BookcaseNaming {
             } else {
                 "${bookcase.code} (${bookcase.name})"
             }
-        val shelfPart = if (shelfPrefix.isNullOrBlank()) "#$shelfNumber" else "$shelfPrefix $shelfNumber"
-        return "$caseLabel · $shelfPart"
+        return "$caseLabel · ${formatShelfTitle(bookcase, shelfNumber, shelfPrefix)}"
     }
+
+    /** Shelf number plus optional custom name, e.g. "Raf 3" or "Raf 3 · Bilim Kurgu". */
+    fun formatShelfTitle(bookcase: Bookcase, shelfNumber: Int, shelfPrefix: String? = null): String {
+        val base = if (shelfPrefix.isNullOrBlank()) "#$shelfNumber" else "$shelfPrefix $shelfNumber"
+        val name = bookcase.shelfName(shelfNumber)
+        return if (name == null) base else "$base · $name"
+    }
+
+    private val shelfNamesSerializer = MapSerializer(Int.serializer(), String.serializer())
+
+    const val MAX_SHELF_NAME_LENGTH = 32
+
+    fun encodeShelfNames(names: Map<Int, String>): String {
+        val cleaned = sanitizeShelfNames(names, MAX_SHELF_COUNT)
+        return Json.encodeToString(shelfNamesSerializer, cleaned)
+    }
+
+    fun decodeShelfNames(json: String?): Map<Int, String> {
+        if (json.isNullOrBlank()) return emptyMap()
+        val parsed = runCatching { Json.decodeFromString(shelfNamesSerializer, json) }.getOrDefault(emptyMap())
+        return sanitizeShelfNames(parsed, MAX_SHELF_COUNT)
+    }
+
+    /** Trims names, drops blanks, and removes entries for shelves above [shelfCount]. */
+    fun sanitizeShelfNames(names: Map<Int, String>, shelfCount: Int): Map<Int, String> = names
+        .mapValues { it.value.trim().take(MAX_SHELF_NAME_LENGTH) }
+        .filter { (number, name) -> number in MIN_SHELF_COUNT..shelfCount && name.isNotBlank() }
+        .toSortedMap()
 
     private fun indexToLetters(zeroBasedIndex: Int): String {
         var n = zeroBasedIndex

@@ -29,6 +29,7 @@ data class BookEntity(
     val bookcaseId: Long? = null,
     val shelfNumber: Int? = null,
     val shelfLabel: String? = null,
+    val coverColorRgb: Int? = null,
     val notes: String? = null,
     val status: String = BookStatus.OWNED.name,
     val addedAtEpochMillis: Long = System.currentTimeMillis()
@@ -46,6 +47,7 @@ data class BookEntity(
         bookcaseId = bookcaseId,
         shelfNumber = shelfNumber,
         shelfLabel = shelfLabel,
+        coverColorRgb = coverColorRgb,
         notes = notes,
         status = runCatching { BookStatus.valueOf(status) }.getOrDefault(BookStatus.OWNED),
         addedAtEpochMillis = addedAtEpochMillis
@@ -66,6 +68,7 @@ data class BookEntity(
             bookcaseId = book.bookcaseId,
             shelfNumber = book.shelfNumber?.takeIf { it >= 1 },
             shelfLabel = book.shelfLabel?.trim()?.takeIf { it.isNotBlank() },
+            coverColorRgb = book.coverColorRgb,
             notes = book.notes?.trim()?.takeIf { it.isNotBlank() },
             status = book.status.name,
             addedAtEpochMillis = book.addedAtEpochMillis

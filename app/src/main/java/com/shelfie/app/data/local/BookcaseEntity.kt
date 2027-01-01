@@ -11,14 +11,16 @@ data class BookcaseEntity(
     val code: String,
     val name: String = "",
     val shelfCount: Int = BookcaseNaming.DEFAULT_SHELF_COUNT,
-    val sortOrder: Int = 0
+    val sortOrder: Int = 0,
+    val shelfNamesJson: String = "{}"
 ) {
     fun toDomain(): Bookcase = Bookcase(
         id = id,
         code = code,
         name = name,
         shelfCount = shelfCount.coerceIn(BookcaseNaming.MIN_SHELF_COUNT, BookcaseNaming.MAX_SHELF_COUNT),
-        sortOrder = sortOrder
+        sortOrder = sortOrder,
+        shelfNames = BookcaseNaming.decodeShelfNames(shelfNamesJson)
     )
 
     companion object {
@@ -27,7 +29,13 @@ data class BookcaseEntity(
             code = bookcase.code.trim().uppercase(),
             name = bookcase.name.trim(),
             shelfCount = bookcase.shelfCount.coerceIn(BookcaseNaming.MIN_SHELF_COUNT, BookcaseNaming.MAX_SHELF_COUNT),
-            sortOrder = bookcase.sortOrder
+            sortOrder = bookcase.sortOrder,
+            shelfNamesJson = BookcaseNaming.encodeShelfNames(
+                BookcaseNaming.sanitizeShelfNames(
+                    bookcase.shelfNames,
+                    bookcase.shelfCount.coerceIn(BookcaseNaming.MIN_SHELF_COUNT, BookcaseNaming.MAX_SHELF_COUNT)
+                )
+            )
         )
     }
 }
