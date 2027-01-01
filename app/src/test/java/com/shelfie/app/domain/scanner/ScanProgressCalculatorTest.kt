@@ -216,4 +216,37 @@ class ScanProgressCalculatorTest {
         assertEquals(1, cancelled.alreadyInLibraryCount)
         assertTrue(cancelled.usedGeminiFallbackToOcr)
     }
+
+    @Test
+    fun `computeAggregateFraction merges overlapping pipelined photos monotonically`() {
+        val fractions = FloatArray(2)
+        var overall = 0f
+
+        // Photo 0 finishes OCR (0.32) while Photo 1 has not started (0.0)
+        fractions[0] = ScanProgressCalculator.computePhotoLocalFraction(ScanStage.RUNNING_OCR, 1.0f)
+        overall = ScanProgressCalculator.computeAggregateFraction(fractions, previousFraction = overall)
+        assertEquals(0.96f * (0.32f / 2f), overall, 0.001f)
+
+        // Photo 0 matches half its books (0.66) while Photo 1 runs OCR halfway (0.20) in parallel
+        fractions[0] = ScanProgressCalculator.computePhotoLocalFraction(ScanStage.MATCHING_CATALOG, 0.5f)
+        fractions[1] = ScanProgressCalculator.computePhotoLocalFraction(ScanStage.RUNNING_OCR, 0.5f)
+        val overlapped = ScanProgressCalculator.computeAggregateFraction(fractions, previousFraction = overall)
+        assertTrue("Expected overlapped progress > $overall, got $overlapped", overlapped > overall)
+        overall = overlapped
+
+        // Both photos complete catalog matching -> 96%
+        fractions[0] = 1.0f
+        fractions[1] = 1.0f
+        overall = ScanProgressCalculator.computeAggregateFraction(fractions, previousFraction = overall)
+        assertEquals(0.96f, overall, 0.001f)
+
+        // Finalizing reaches 100%
+        overall =
+            ScanProgressCalculator.computeAggregateFraction(
+                fractions,
+                finalizingSubFraction = 1.0f,
+                previousFraction = overall
+            )
+        assertEquals(1.0f, overall, 0.0001f)
+    }
 }
