@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.8](https://github.com/jnmbk/shelfie/compare/v0.1.7...v0.1.8) (2027-01-01)
+
+
+### Features
+
+* **library:** switch shelves to compact 2D spine-only view with Spine/Cover toggle ([7df4ff2](https://github.com/jnmbk/shelfie/commit/7df4ff29dd04e7a7335c7ef7f478f11c86e00d6b))
+
 ## [0.1.7](https://github.com/jnmbk/shelfie/compare/v0.1.6...v0.1.7) (2027-01-01)
 
 
