@@ -130,7 +130,11 @@ fun BookcaseShelfSelector(
                         onClick = { onSelect(activeBookcase.id, shelfNum) },
                         label = {
                             Text(
-                                text = stringResource(R.string.shelf_number_chip, shelfNum),
+                                text = BookcaseNaming.formatShelfTitle(
+                                    activeBookcase,
+                                    shelfNum,
+                                    stringResource(R.string.shelf_word)
+                                ),
                                 maxLines = 1,
                                 softWrap = false
                             )
@@ -474,3 +478,80 @@ fun AssignBooksToShelfDialog(
         }
     )
 }
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ShelfNameDialog(shelfNumber: Int, initialName: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var name by remember { mutableStateOf(initialName) }
+    val presetNames = shelfPresetResIds.map { stringResource(it) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.shelf_name_title, shelfNumber)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it.take(BookcaseNaming.MAX_SHELF_NAME_LENGTH) },
+                    label = { Text(stringResource(R.string.shelf_name_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text(
+                    text = stringResource(R.string.shelf_name_presets),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    presetNames.forEach { preset ->
+                        FilterChip(
+                            selected = name.trim() == preset,
+                            onClick = { name = preset },
+                            label = { Text(text = preset, maxLines = 1, softWrap = false) }
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onSave(name) }) {
+                Text(stringResource(R.string.action_save))
+            }
+        },
+        dismissButton = {
+            Row {
+                if (initialName.isNotBlank()) {
+                    TextButton(onClick = { onSave("") }) {
+                        Text(stringResource(R.string.shelf_name_clear))
+                    }
+                }
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        }
+    )
+}
+
+private val shelfPresetResIds: List<Int> =
+    listOf(
+        R.string.shelf_preset_novel,
+        R.string.shelf_preset_turkish_lit,
+        R.string.shelf_preset_classics,
+        R.string.shelf_preset_scifi,
+        R.string.shelf_preset_fantasy,
+        R.string.shelf_preset_crime,
+        R.string.shelf_preset_history,
+        R.string.shelf_preset_philosophy,
+        R.string.shelf_preset_psychology,
+        R.string.shelf_preset_science,
+        R.string.shelf_preset_biography,
+        R.string.shelf_preset_self_help,
+        R.string.shelf_preset_poetry,
+        R.string.shelf_preset_kids,
+        R.string.shelf_preset_comics,
+        R.string.shelf_preset_to_read
+    )

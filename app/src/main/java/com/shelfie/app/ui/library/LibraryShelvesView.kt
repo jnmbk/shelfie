@@ -46,6 +46,7 @@ import com.shelfie.app.domain.model.Book
 import com.shelfie.app.domain.model.BookStatus
 import com.shelfie.app.domain.model.Bookcase
 import com.shelfie.app.domain.model.BookcaseNaming
+import com.shelfie.app.domain.model.ShelfViewStyle
 import com.shelfie.app.ui.components.BookCoverThumbnail
 
 fun LazyListScope.libraryShelvesItems(
@@ -58,6 +59,9 @@ fun LazyListScope.libraryShelvesItems(
     onDeleteBookcase: (Bookcase) -> Unit,
     onAddBooksToShelf: (Bookcase, Int) -> Unit,
     onBookClick: (Long) -> Unit,
+    shelfStyle: ShelfViewStyle,
+    onShelfStyleChange: (ShelfViewStyle) -> Unit,
+    onRenameShelf: (Bookcase, Int) -> Unit,
     onAssignUnassignedBook: (Book) -> Unit
 ) {
     val activeBookcase =
@@ -65,6 +69,18 @@ fun LazyListScope.libraryShelvesItems(
 
     item(key = "bookcase_selector_bar") {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = shelfStyle == ShelfViewStyle.SPINE_3D,
+                    onClick = { onShelfStyleChange(ShelfViewStyle.SPINE_3D) },
+                    label = { Text(stringResource(R.string.shelf_style_spine), maxLines = 1, softWrap = false) }
+                )
+                FilterChip(
+                    selected = shelfStyle == ShelfViewStyle.FLAT_COVERS,
+                    onClick = { onShelfStyleChange(ShelfViewStyle.FLAT_COVERS) },
+                    label = { Text(stringResource(R.string.shelf_style_flat), maxLines = 1, softWrap = false) }
+                )
+            }
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -178,6 +194,8 @@ fun LazyListScope.libraryShelvesItems(
                 bookcase = activeBookcase,
                 shelfNumber = shelfNum,
                 books = shelfBooks,
+                shelfStyle = shelfStyle,
+                onRename = { onRenameShelf(activeBookcase, shelfNum) },
                 onAddBooks = { onAddBooksToShelf(activeBookcase, shelfNum) },
                 onBookClick = onBookClick
             )
@@ -201,6 +219,8 @@ private fun ShelfRowCard(
     bookcase: Bookcase,
     shelfNumber: Int,
     books: List<Book>,
+    shelfStyle: ShelfViewStyle,
+    onRename: () -> Unit,
     onAddBooks: () -> Unit,
     onBookClick: (Long) -> Unit
 ) {
@@ -236,24 +256,38 @@ private fun ShelfRowCard(
             ) {
                 Surface(
                     shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier.clickable(onClick = onRename)
                 ) {
-                    Text(
-                        text = stringResource(R.string.shelf_row_label, shelfNumber),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
+                    ) {
+                        Text(
+                            text = BookcaseNaming.formatShelfTitle(
+                                bookcase,
+                                shelfNumber,
+                                stringResource(R.string.shelf_word)
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Icon(
+                            imageVector = Icons.Outlined.Edit,
+                            contentDescription = stringResource(R.string.shelf_name_edit_cd),
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(12.dp)
+                        )
+                    }
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text =
-                    if (isEmpty) {
-                        stringResource(R.string.shelf_row_empty)
-                    } else {
-                        stringResource(R.string.shelf_row_book_count, books.size)
-                    },
+                    text = if (isEmpty) stringResource(R.string.shelf_row_empty) else "",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f)
@@ -282,7 +316,9 @@ private fun ShelfRowCard(
                 }
             }
 
-            if (!isEmpty) {
+            if (!isEmpty && shelfStyle == ShelfViewStyle.SPINE_3D) {
+                SpineShelfRow(books = books, onBookClick = onBookClick)
+            } else if (!isEmpty) {
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
