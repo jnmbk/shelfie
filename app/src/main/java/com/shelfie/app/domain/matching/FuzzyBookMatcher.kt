@@ -53,10 +53,18 @@ object FuzzyBookMatcher {
                 .filter { it.length >= 3 }
         if (cleanedTokens.size >= 2) {
             addQuery(cleanedTokens.take(4).joinToString(" "), null)
+            addQuery(cleanedTokens.take(2).joinToString(" "), null)
+            if (cleanedTokens.size >= 3) {
+                addQuery(cleanedTokens.takeLast(2).joinToString(" "), null)
+            }
             val longestTokens = cleanedTokens.sortedByDescending { it.length }.take(3)
             if (longestTokens.size >= 2) {
                 addQuery(longestTokens.joinToString(" "), null)
             }
+        }
+        val longestSingleWord = cleanedTokens.maxByOrNull { it.length }
+        if (longestSingleWord != null && longestSingleWord.length >= 5) {
+            addQuery(longestSingleWord, null)
         }
 
         return queries
@@ -64,7 +72,7 @@ object FuzzyBookMatcher {
 
     /**
      * Computes fuzzy similarity in [0f, 1f] between two book titles, tolerating OCR typos,
-     * Turkish diacritic loss, subtitles, and partial spine text.
+     * Turkish diacritic loss, split/merged spaces, subtitles, and partial spine text.
      */
     fun titleSimilarity(queryTitle: String, candidateTitle: String): Float {
         val normQuery = TextNormalizer.normalizeTitle(queryTitle)
@@ -85,6 +93,14 @@ object FuzzyBookMatcher {
         if (query == candidate) return 1.0f
 
         val editSim = damerauLevenshteinSimilarity(query, candidate)
+        val spacelessQuery = query.replace(" ", "")
+        val spacelessCandidate = candidate.replace(" ", "")
+        val spacelessSim =
+            if (spacelessQuery.length >= 5 && spacelessCandidate.length >= 5) {
+                damerauLevenshteinSimilarity(spacelessQuery, spacelessCandidate)
+            } else {
+                0f
+            }
 
         val queryTokens = query.split(' ').filter { it.length >= 2 }
         val candidateTokens = candidate.split(' ').filter { it.length >= 2 }
@@ -103,7 +119,7 @@ object FuzzyBookMatcher {
                 else -> 0f
             }
 
-        return max(max(editSim, tokenSim), containmentSim).coerceIn(0f, 1f)
+        return max(max(editSim, spacelessSim), max(tokenSim, containmentSim)).coerceIn(0f, 1f)
     }
 
     fun authorSimilarity(queryAuthor: String?, candidateAuthor: String): Float {
