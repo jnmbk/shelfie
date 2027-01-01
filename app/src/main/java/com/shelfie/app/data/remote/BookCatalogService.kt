@@ -19,10 +19,17 @@ interface BookCatalogService {
 
 class CombinedBookCatalogService(
     private val openLibraryClient: OpenLibraryClient,
-    private val googleBooksClient: GoogleBooksClient
+    private val googleBooksClient: GoogleBooksClient,
+    private val goodreadsClient: GoodreadsCatalogClient? = null
 ) : BookCatalogService {
     override suspend fun searchBooks(query: String, authorHint: String?, limit: Int): List<CatalogBook> =
         coroutineScope {
+            val goodreadsDeferred =
+                async {
+                    goodreadsClient?.let { client ->
+                        runCatching { client.searchBooks(query, authorHint, limit) }.getOrDefault(emptyList())
+                    }.orEmpty()
+                }
             val openLibraryDeferred =
                 async {
                     runCatching { openLibraryClient.searchBooks(query, authorHint, limit) }.getOrDefault(emptyList())
@@ -32,17 +39,22 @@ class CombinedBookCatalogService(
                     runCatching { googleBooksClient.searchBooks(query, authorHint, limit) }.getOrDefault(emptyList())
                 }
 
-            val combined = openLibraryDeferred.await() + googleBooksDeferred.await()
+            val combined =
+                goodreadsDeferred.await() +
+                    openLibraryDeferred.await() +
+                    googleBooksDeferred.await()
             deduplicateCatalogBooks(combined).take(limit)
         }
 
     override suspend fun searchByIsbn(isbn: String): CatalogBook? {
         val fromOpenLibrary = runCatching { openLibraryClient.searchByIsbn(isbn) }.getOrNull()
         val fromGoogle = runCatching { googleBooksClient.searchByIsbn(isbn) }.getOrNull()
-        return when {
-            fromOpenLibrary != null && fromGoogle != null -> mergeCatalogBook(fromOpenLibrary, fromGoogle)
-            else -> fromOpenLibrary ?: fromGoogle
-        }
+        val fromGoodreads =
+            goodreadsClient?.let { client ->
+                runCatching { client.searchByIsbn(isbn) }.getOrNull()
+            }
+        return listOfNotNull(fromOpenLibrary, fromGoogle, fromGoodreads)
+            .reduceOrNull { acc, next -> mergeCatalogBook(acc, next) }
     }
 
     override suspend fun fetchAuthorWorks(authorName: String, authorKey: String?): AuthorWorksFetchResult =
@@ -59,12 +71,19 @@ class CombinedBookCatalogService(
                         googleBooksClient.fetchAuthorWorks(authorName)
                     }.getOrDefault(emptyList())
                 }
+            val goodreadsDeferred =
+                async {
+                    goodreadsClient?.let { client ->
+                        runCatching { client.fetchAuthorWorks(authorName) }.getOrDefault(emptyList())
+                    }.orEmpty()
+                }
 
             val (resolvedKey, openLibraryWorks) = openLibraryDeferred.await()
             val googleWorks = googleBooksDeferred.await()
+            val goodreadsWorks = goodreadsDeferred.await()
             AuthorWorksFetchResult(
                 resolvedAuthorKey = resolvedKey ?: authorKey,
-                works = openLibraryWorks + googleWorks
+                works = openLibraryWorks + googleWorks + goodreadsWorks
             )
         }
 

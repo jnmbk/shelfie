@@ -5,6 +5,7 @@ import com.shelfie.app.data.local.ShelfieDatabase
 import com.shelfie.app.data.local.UserPreferencesRepository
 import com.shelfie.app.data.remote.BookCatalogService
 import com.shelfie.app.data.remote.CombinedBookCatalogService
+import com.shelfie.app.data.remote.GoodreadsCatalogClient
 import com.shelfie.app.data.remote.GoogleBooksClient
 import com.shelfie.app.data.remote.OpenLibraryClient
 import com.shelfie.app.data.repository.LibraryRepository
@@ -40,11 +41,13 @@ class AppContainer(context: Context) {
 
     private val openLibraryClient = OpenLibraryClient(httpClient = httpClient, json = json)
     private val googleBooksClient = GoogleBooksClient(httpClient = httpClient, json = json)
+    private val goodreadsClient = GoodreadsCatalogClient(httpClient = httpClient, json = json)
 
     val catalogService: BookCatalogService =
         CombinedBookCatalogService(
             openLibraryClient = openLibraryClient,
-            googleBooksClient = googleBooksClient
+            googleBooksClient = googleBooksClient,
+            goodreadsClient = goodreadsClient
         )
 
     val libraryRepository: LibraryRepository =
