@@ -75,7 +75,8 @@ class AppContainer(context: Context) {
         LibraryRepository(
             bookDao = database.bookDao(),
             authorWorkCacheDao = database.authorWorkCacheDao(),
-            catalogService = catalogService
+            catalogService = catalogService,
+            bookcaseDao = database.bookcaseDao()
         )
 
     private val mlKitTextExtractor = MlKitTextExtractor()

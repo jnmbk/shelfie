@@ -5,6 +5,12 @@ enum class BookStatus {
     WISHLIST
 }
 
+enum class LibraryViewMode {
+    LIST,
+    COVER_GRID,
+    SHELVES
+}
+
 data class Book(
     val id: Long = 0L,
     val title: String,
@@ -15,6 +21,8 @@ data class Book(
     val publishedYear: Int? = null,
     val coverUrl: String? = null,
     val description: String? = null,
+    val bookcaseId: Long? = null,
+    val shelfNumber: Int? = null,
     val shelfLabel: String? = null,
     val notes: String? = null,
     val status: BookStatus = BookStatus.OWNED,

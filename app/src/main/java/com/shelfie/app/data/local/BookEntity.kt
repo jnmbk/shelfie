@@ -11,7 +11,8 @@ import com.shelfie.app.domain.model.BookStatus
     tableName = "books",
     indices = [
         Index(value = ["normalizedAuthor"]),
-        Index(value = ["status"])
+        Index(value = ["status"]),
+        Index(value = ["bookcaseId"])
     ]
 )
 data class BookEntity(
@@ -25,6 +26,8 @@ data class BookEntity(
     val publishedYear: Int? = null,
     val coverUrl: String? = null,
     val description: String? = null,
+    val bookcaseId: Long? = null,
+    val shelfNumber: Int? = null,
     val shelfLabel: String? = null,
     val notes: String? = null,
     val status: String = BookStatus.OWNED.name,
@@ -40,6 +43,8 @@ data class BookEntity(
         publishedYear = publishedYear,
         coverUrl = coverUrl,
         description = description,
+        bookcaseId = bookcaseId,
+        shelfNumber = shelfNumber,
         shelfLabel = shelfLabel,
         notes = notes,
         status = runCatching { BookStatus.valueOf(status) }.getOrDefault(BookStatus.OWNED),
@@ -58,6 +63,8 @@ data class BookEntity(
             publishedYear = book.publishedYear,
             coverUrl = book.coverUrl?.takeIf { it.isNotBlank() },
             description = book.description?.takeIf { it.isNotBlank() },
+            bookcaseId = book.bookcaseId,
+            shelfNumber = book.shelfNumber?.takeIf { it >= 1 },
             shelfLabel = book.shelfLabel?.trim()?.takeIf { it.isNotBlank() },
             notes = book.notes?.trim()?.takeIf { it.isNotBlank() },
             status = book.status.name,

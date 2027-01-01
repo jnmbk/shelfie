@@ -3,10 +3,12 @@ package com.shelfie.app.data.local
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.shelfie.app.domain.model.AppLanguage
+import com.shelfie.app.domain.model.LibraryViewMode
 import com.shelfie.app.domain.model.ScanMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -19,7 +21,9 @@ data class UserPreferences(
     val scanMode: ScanMode = ScanMode.AUTO,
     val geminiApiKey: String = "",
     val geminiModel: String = DEFAULT_GEMINI_MODEL,
-    val defaultShelfLabel: String = ""
+    val defaultShelfLabel: String = "",
+    val libraryViewMode: LibraryViewMode = LibraryViewMode.LIST,
+    val showLibraryStats: Boolean = true
 ) {
     val hasGeminiApiKey: Boolean get() = geminiApiKey.isNotBlank()
 
@@ -42,7 +46,12 @@ class UserPreferencesRepository(private val context: Context) {
                 prefs[KEY_GEMINI_MODEL]
                     ?.takeIf { it.isNotBlank() }
                     ?: UserPreferences.DEFAULT_GEMINI_MODEL,
-                defaultShelfLabel = prefs[KEY_DEFAULT_SHELF_LABEL].orEmpty()
+                defaultShelfLabel = prefs[KEY_DEFAULT_SHELF_LABEL].orEmpty(),
+                libraryViewMode =
+                runCatching {
+                    LibraryViewMode.valueOf(prefs[KEY_LIBRARY_VIEW_MODE] ?: LibraryViewMode.LIST.name)
+                }.getOrDefault(LibraryViewMode.LIST),
+                showLibraryStats = prefs[KEY_SHOW_LIBRARY_STATS] ?: true
             )
         }
 
@@ -78,11 +87,25 @@ class UserPreferencesRepository(private val context: Context) {
         }
     }
 
+    suspend fun setLibraryViewMode(viewMode: LibraryViewMode) {
+        context.shelfieDataStore.edit { prefs ->
+            prefs[KEY_LIBRARY_VIEW_MODE] = viewMode.name
+        }
+    }
+
+    suspend fun setShowLibraryStats(show: Boolean) {
+        context.shelfieDataStore.edit { prefs ->
+            prefs[KEY_SHOW_LIBRARY_STATS] = show
+        }
+    }
+
     companion object {
         private val KEY_LANGUAGE = stringPreferencesKey("app_language")
         private val KEY_SCAN_MODE = stringPreferencesKey("scan_mode")
         private val KEY_GEMINI_API_KEY = stringPreferencesKey("gemini_api_key")
         private val KEY_GEMINI_MODEL = stringPreferencesKey("gemini_model")
         private val KEY_DEFAULT_SHELF_LABEL = stringPreferencesKey("default_shelf_label")
+        private val KEY_LIBRARY_VIEW_MODE = stringPreferencesKey("library_view_mode")
+        private val KEY_SHOW_LIBRARY_STATS = booleanPreferencesKey("show_library_stats")
     }
 }

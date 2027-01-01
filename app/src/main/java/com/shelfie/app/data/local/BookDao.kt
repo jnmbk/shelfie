@@ -37,6 +37,24 @@ interface BookDao {
     )
     suspend fun backfillAuthorKey(normalizedAuthor: String, authorKey: String)
 
+    @Query(
+        "UPDATE books SET bookcaseId = :bookcaseId, shelfNumber = :shelfNumber, shelfLabel = :shelfLabel WHERE id IN (:bookIds)"
+    )
+    suspend fun assignShelfToBooks(bookIds: List<Long>, bookcaseId: Long?, shelfNumber: Int?, shelfLabel: String?)
+
+    @Query(
+        "UPDATE books SET bookcaseId = NULL, shelfNumber = NULL, shelfLabel = NULL WHERE bookcaseId = :bookcaseId"
+    )
+    suspend fun clearBookcaseAssignments(bookcaseId: Long)
+
+    @Query(
+        "UPDATE books SET bookcaseId = NULL, shelfNumber = NULL, shelfLabel = NULL WHERE bookcaseId = :bookcaseId AND shelfNumber > :maxShelfNumber"
+    )
+    suspend fun clearShelvesAbove(bookcaseId: Long, maxShelfNumber: Int)
+
     @Query("DELETE FROM books WHERE id = :bookId")
     suspend fun deleteById(bookId: Long)
+
+    @Query("DELETE FROM books WHERE id IN (:bookIds)")
+    suspend fun deleteByIds(bookIds: List<Long>)
 }
