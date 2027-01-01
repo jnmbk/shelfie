@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.1.5](https://github.com/jnmbk/shelfie/compare/v0.1.4...v0.1.5) (2027-01-01)
+
+
+### Features
+
+* **network:** add cancellable HTTP calls, scan query cache, parallel ISBN lookup, and 429 bus ([dcbb98d](https://github.com/jnmbk/shelfie/commit/dcbb98d7e33a3f4ca64e2f77547421c5d1a38e06))
+* **scanner:** pipeline multi-photo recognition with adaptive 4-worker parallel catalog matching ([84e36b2](https://github.com/jnmbk/shelfie/commit/84e36b25c47e40a0e6c2a3a30e6ba687bb5b36b0))
+* **ui:** display live parallel worker status and preserve shelf ordering ([4c4d55a](https://github.com/jnmbk/shelfie/commit/4c4d55af6355f995a7a45132ea84de1877cde4df))
+
 ## [0.1.4](https://github.com/jnmbk/shelfie/compare/v0.1.3...v0.1.4) (2027-01-01)
 
 
