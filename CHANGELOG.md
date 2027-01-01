@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.4](https://github.com/jnmbk/shelfie/compare/v0.1.3...v0.1.4) (2027-01-01)
+
+
+### Features
+
+* **scanner:** add monotonic progress calculator, live streaming, and cancellation ([a923a3c](https://github.com/jnmbk/shelfie/commit/a923a3cfff809855761f2c98ec4be50405596f94))
+* **ui:** add live percentage progress card, streaming preview, and scan summary ([dcd36d5](https://github.com/jnmbk/shelfie/commit/dcd36d5332200ba5f32ab8024ce326252e121d55))
+
 ## [0.1.3](https://github.com/jnmbk/shelfie/compare/v0.1.2...v0.1.3) (2027-01-01)
 
 
