@@ -1,6 +1,8 @@
 package com.shelfie.app.data.scanner
 
 import android.util.Base64
+import com.shelfie.app.data.remote.awaitResponse
+import com.shelfie.app.data.remote.runCancellableCatching
 import com.shelfie.app.domain.matching.ColorSimilarity
 import com.shelfie.app.domain.matching.TextNormalizer
 import kotlinx.coroutines.Dispatchers
@@ -83,7 +85,7 @@ class GeminiVisionBookClient(
             return@withContext Result.failure(IllegalArgumentException("Gemini API key is empty"))
         }
 
-        runCatching {
+        runCancellableCatching {
             val safeModel = model.trim().ifBlank { DEFAULT_MODEL }
             val url = "${baseUrl.trimEnd('/')}/v1beta/models/$safeModel:generateContent"
             val requestPayload =
@@ -122,7 +124,7 @@ class GeminiVisionBookClient(
                     .build()
 
             val responseBody =
-                httpClient.newCall(request).execute().use { response ->
+                httpClient.newCall(request).awaitResponse().use { response ->
                     val raw = response.body?.string().orEmpty()
                     if (!response.isSuccessful) {
                         error("Gemini API error HTTP ${response.code}: ${raw.take(240)}")

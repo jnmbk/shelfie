@@ -4,6 +4,7 @@ import android.content.Context
 import com.shelfie.app.data.local.ShelfieDatabase
 import com.shelfie.app.data.local.UserPreferencesRepository
 import com.shelfie.app.data.remote.BookCatalogService
+import com.shelfie.app.data.remote.CatalogRateLimitBus
 import com.shelfie.app.data.remote.CombinedBookCatalogService
 import com.shelfie.app.data.remote.GoodreadsCatalogClient
 import com.shelfie.app.data.remote.GoogleBooksClient
@@ -15,6 +16,7 @@ import com.shelfie.app.data.scanner.MlKitTextExtractor
 import com.shelfie.app.data.scanner.ShelfPhotoScanner
 import java.util.concurrent.TimeUnit
 import kotlinx.serialization.json.Json
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 
 class AppContainer(context: Context) {
@@ -27,9 +29,28 @@ class AppContainer(context: Context) {
             coerceInputValues = true
         }
 
+    val catalogRateLimitBus: CatalogRateLimitBus = CatalogRateLimitBus()
+
     val httpClient: OkHttpClient =
         OkHttpClient
             .Builder()
+            .dispatcher(
+                Dispatcher().apply {
+                    maxRequests = 32
+                    maxRequestsPerHost = 8
+                }
+            )
+            .addInterceptor { chain ->
+                val request = chain.request()
+                val response = chain.proceed(request)
+                val host = request.url.host
+                if (response.code == 429) {
+                    catalogRateLimitBus.notifyRateLimited(host)
+                } else if (response.isSuccessful) {
+                    catalogRateLimitBus.notifySuccess(host)
+                }
+                response
+            }
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(45, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)
@@ -67,6 +88,7 @@ class AppContainer(context: Context) {
             mlKitTextExtractor = mlKitTextExtractor,
             geminiVisionBookClient = geminiVisionBookClient,
             catalogService = catalogService,
-            coverColorSampler = bookCoverColorSampler
+            coverColorSampler = bookCoverColorSampler,
+            rateLimitBus = catalogRateLimitBus
         )
 }

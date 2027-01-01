@@ -150,7 +150,7 @@ class OpenLibraryClient(
         resolvedKey to (worksFromAuthorEndpoint + worksFromSearch)
     }
 
-    private fun fetchWorksByKey(authorKey: String, authorName: String, limit: Int): List<RemoteAuthorWork> {
+    private suspend fun fetchWorksByKey(authorKey: String, authorName: String, limit: Int): List<RemoteAuthorWork> {
         val url =
             baseUrl
                 .toHttpUrl()
@@ -183,7 +183,11 @@ class OpenLibraryClient(
         }
     }
 
-    private fun fetchWorksByAuthorSearch(authorName: String, authorKey: String?, limit: Int): List<RemoteAuthorWork> {
+    private suspend fun fetchWorksByAuthorSearch(
+        authorName: String,
+        authorKey: String?,
+        limit: Int
+    ): List<RemoteAuthorWork> {
         val url =
             baseUrl
                 .toHttpUrl()
@@ -227,7 +231,7 @@ class OpenLibraryClient(
         }
     }
 
-    private fun executeGet(url: String): String? {
+    private suspend fun executeGet(url: String): String? {
         val request =
             Request
                 .Builder()
@@ -235,8 +239,8 @@ class OpenLibraryClient(
                 .header("User-Agent", USER_AGENT)
                 .header("Accept", "application/json")
                 .build()
-        return runCatching {
-            httpClient.newCall(request).execute().use { response ->
+        return runCancellableCatching {
+            httpClient.newCall(request).awaitResponse().use { response ->
                 if (!response.isSuccessful) return@use null
                 response.body?.string()
             }

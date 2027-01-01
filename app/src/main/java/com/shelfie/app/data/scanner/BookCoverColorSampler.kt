@@ -2,6 +2,8 @@ package com.shelfie.app.data.scanner
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import com.shelfie.app.data.remote.awaitResponse
+import com.shelfie.app.data.remote.runCancellableCatching
 import com.shelfie.app.domain.matching.ColorSimilarity
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -47,14 +49,14 @@ class BookCoverColorSampler(httpClient: OkHttpClient) {
             entries.filterNotNull().toMap()
         }
 
-    private fun downloadAndSampleCoverRgb(url: String): Int? = runCatching {
+    private suspend fun downloadAndSampleCoverRgb(url: String): Int? = runCancellableCatching {
         val request =
             Request
                 .Builder()
                 .url(url)
                 .header("User-Agent", "ShelfieAndroid/1.0 (https://github.com/jnmbk/shelfie)")
                 .build()
-        coverClient.newCall(request).execute().use { response ->
+        coverClient.newCall(request).awaitResponse().use { response ->
             if (!response.isSuccessful) return@use null
             val bytes = response.body?.bytes() ?: return@use null
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }

@@ -109,7 +109,7 @@ class GoodreadsCatalogClient(
                 }.take(limit)
         }
 
-    private fun fetchAutoComplete(query: String): List<GoodreadsAutoCompleteItem> {
+    private suspend fun fetchAutoComplete(query: String): List<GoodreadsAutoCompleteItem> {
         val url =
             baseUrl
                 .toHttpUrl()
@@ -129,8 +129,8 @@ class GoodreadsCatalogClient(
                 .build()
 
         val body =
-            runCatching {
-                httpClient.newCall(request).execute().use { response ->
+            runCancellableCatching {
+                httpClient.newCall(request).awaitResponse().use { response ->
                     if (!response.isSuccessful) return@use null
                     response.body?.string()
                 }
