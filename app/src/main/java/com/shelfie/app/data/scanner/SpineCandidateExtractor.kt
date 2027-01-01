@@ -20,6 +20,7 @@ data class OcrBlock(
 ) {
     val width: Int get() = max(1, right - left)
     val height: Int get() = max(1, bottom - top)
+    val centerX: Float get() = (left + right) / 2f
     val centerY: Float get() = (top + bottom) / 2f
 }
 
@@ -253,23 +254,37 @@ object SpineCandidateExtractor {
         if (sameRowMatch) return true
 
         // Rule B: Multi-line stacked title+author inside ONE thick spine (e.g. "İbni Sînâ" over "TIP KANUNU").
-        // Strictly gated by matching spine color + tight vertical spacing + strong horizontal overlap
-        // so touching neighboring books of different colors NEVER merge.
+        // Strictly gated by high spine color match, centered horizontal alignment, tight vertical gap,
+        // and short single-part lines so adjacent books of similar color or duplicate copies NEVER merge.
         val distinctRows = countDistinctVerticalRows(cluster)
         if (distinctRows >= 2) return false
+        if (looksLikeCompleteSingleLineSpine(candidate.text)) return false
 
         return cluster.any { existing ->
+            if (looksLikeCompleteSingleLineSpine(existing.text)) return@any false
+            if (TextNormalizer.normalizeTitle(existing.text) == TextNormalizer.normalizeTitle(candidate.text)) {
+                return@any false
+            }
+
             val rgbA = existing.dominantSpineRgb ?: return@any false
             val rgbB = candidate.dominantSpineRgb ?: return@any false
             val colorSim = ColorSimilarity.similarity(rgbA, rgbB)
-            if (colorSim < 0.78f) return@any false
+            if (colorSim < 0.86f) return@any false
 
             val minHeight = min(existing.height, candidate.height).toFloat()
+            val maxWidth = max(existing.width, candidate.width).toFloat()
             val verticalGap = candidate.top - existing.bottom
-            val stackedTightly = verticalGap >= -(minHeight * 0.25f) && verticalGap <= minHeight * 0.55f
+            val stackedTightly = verticalGap >= -(minHeight * 0.20f) && verticalGap <= minHeight * 0.42f
             val overlap = horizontalOverlapRatio(existing, candidate)
-            stackedTightly && overlap >= 0.45f
+            val centered = abs(existing.centerX - candidate.centerX) <= maxWidth * 0.28f
+            stackedTightly && overlap >= 0.55f && centered
         }
+    }
+
+    private fun looksLikeCompleteSingleLineSpine(text: String): Boolean {
+        if (separatorSplitRegex.containsMatchIn(text)) return true
+        val words = text.trim().split(whitespaceRegex).filter { it.isNotBlank() }
+        return words.size >= 4
     }
 
     private fun buildCandidateFromCluster(cluster: List<OcrBlock>): RawSpineCandidate? {
