@@ -12,6 +12,8 @@ import com.shelfie.app.domain.matching.AuthorBibliographyMatcher
 import com.shelfie.app.domain.model.Book
 import com.shelfie.app.domain.model.BookCandidate
 import com.shelfie.app.domain.model.BookStatus
+import com.shelfie.app.domain.model.Bookcase
+import com.shelfie.app.domain.model.BookcaseNaming
 import com.shelfie.app.domain.model.RecognitionSource
 import com.shelfie.app.domain.scanner.ScanProgress
 import com.shelfie.app.domain.scanner.ScanProgressCalculator
@@ -40,6 +42,9 @@ data class ScanUiState(
     val scanSummary: ScanSummary? = null,
     val hasCompletedScan: Boolean = false,
     val candidates: List<BookCandidate> = emptyList(),
+    val bookcases: List<Bookcase> = emptyList(),
+    val selectedBookcaseId: Long? = null,
+    val selectedShelfNumber: Int? = null,
     val batchShelfLabel: String = "",
     val usedGeminiFallback: Boolean = false,
     val errorMessage: String? = null,
@@ -58,6 +63,8 @@ private data class ScanInternalState(
     val scanSummary: ScanSummary? = null,
     val hasCompletedScan: Boolean = false,
     val candidates: List<BookCandidate> = emptyList(),
+    val selectedBookcaseId: Long? = null,
+    val selectedShelfNumber: Int? = null,
     val batchShelfLabel: String? = null,
     val usedGeminiFallback: Boolean = false,
     val errorMessage: String? = null,
@@ -74,11 +81,26 @@ class ScanViewModel(
     private var scanJob: Job? = null
     private var scanStartTimeMillis: Long = 0L
 
+    init {
+        viewModelScope.launch {
+            libraryRepository.ensureDefaultBookcaseExists()
+        }
+    }
+
     val uiState: StateFlow<ScanUiState> =
         combine(
             internalState,
-            preferencesRepository.preferencesFlow
-        ) { state, prefs ->
+            preferencesRepository.preferencesFlow,
+            libraryRepository.observeAllBookcases()
+        ) { state, prefs, bookcases ->
+            val validBookcaseId = state.selectedBookcaseId?.takeIf { id -> bookcases.any { it.id == id } }
+            val validShelf =
+                if (validBookcaseId != null) {
+                    val maxShelf = bookcases.first { it.id == validBookcaseId }.shelfCount
+                    state.selectedShelfNumber?.coerceIn(1, maxShelf)
+                } else {
+                    null
+                }
             ScanUiState(
                 selectedPhotos = state.selectedPhotos,
                 isScanning = state.isScanning,
@@ -87,6 +109,9 @@ class ScanViewModel(
                 scanSummary = state.scanSummary,
                 hasCompletedScan = state.hasCompletedScan,
                 candidates = state.candidates,
+                bookcases = bookcases,
+                selectedBookcaseId = validBookcaseId,
+                selectedShelfNumber = validShelf,
                 batchShelfLabel = state.batchShelfLabel ?: prefs.defaultShelfLabel,
                 usedGeminiFallback = state.usedGeminiFallback,
                 errorMessage = state.errorMessage,
@@ -121,12 +146,25 @@ class ScanViewModel(
         scanJob?.cancel()
         scanJob = null
         internalState.update {
-            ScanInternalState(batchShelfLabel = it.batchShelfLabel)
+            ScanInternalState(
+                selectedBookcaseId = it.selectedBookcaseId,
+                selectedShelfNumber = it.selectedShelfNumber,
+                batchShelfLabel = it.batchShelfLabel
+            )
         }
     }
 
     fun updateBatchShelfLabel(label: String) {
         internalState.update { it.copy(batchShelfLabel = label) }
+    }
+
+    fun selectBatchShelf(bookcaseId: Long?, shelfNumber: Int?) {
+        internalState.update {
+            it.copy(
+                selectedBookcaseId = bookcaseId,
+                selectedShelfNumber = if (bookcaseId != null) shelfNumber else null
+            )
+        }
     }
 
     fun startScan() {
@@ -339,7 +377,17 @@ class ScanViewModel(
         val toSave = currentState.candidates.filter { it.selected && it.title.isNotBlank() }
         if (toSave.isEmpty()) return
 
-        val shelf = currentState.batchShelfLabel.trim().takeIf { it.isNotBlank() }
+        val selectedBookcase =
+            currentState.selectedBookcaseId?.let { id ->
+                currentState.bookcases.firstOrNull { it.id == id }
+            }
+        val selectedShelfNum = currentState.selectedShelfNumber
+        val shelf =
+            if (selectedBookcase != null && selectedShelfNum != null) {
+                BookcaseNaming.formatShelfLocation(selectedBookcase, selectedShelfNum)
+            } else {
+                currentState.batchShelfLabel.trim().takeIf { it.isNotBlank() }
+            }
         viewModelScope.launch {
             val books =
                 toSave.map { candidate ->
@@ -352,6 +400,20 @@ class ScanViewModel(
                         publishedYear = candidate.publishedYear,
                         coverUrl = candidate.coverUrl,
                         description = candidate.description,
+                        bookcaseId = if (selectedBookcase != null &&
+                            selectedShelfNum != null
+                        ) {
+                            selectedBookcase.id
+                        } else {
+                            null
+                        },
+                        shelfNumber = if (selectedBookcase != null &&
+                            selectedShelfNum != null
+                        ) {
+                            selectedShelfNum
+                        } else {
+                            null
+                        },
                         shelfLabel = shelf,
                         status = BookStatus.OWNED
                     )
@@ -359,6 +421,8 @@ class ScanViewModel(
             libraryRepository.saveBooks(books)
             internalState.update {
                 ScanInternalState(
+                    selectedBookcaseId = it.selectedBookcaseId,
+                    selectedShelfNumber = it.selectedShelfNumber,
                     batchShelfLabel = it.batchShelfLabel,
                     lastSavedCount = books.size
                 )

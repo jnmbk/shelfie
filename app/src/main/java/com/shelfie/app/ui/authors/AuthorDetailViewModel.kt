@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.shelfie.app.data.local.UserPreferencesRepository
 import com.shelfie.app.data.repository.LibraryRepository
 import com.shelfie.app.domain.matching.AuthorBibliographyMatcher
+import com.shelfie.app.domain.matching.SaveBookOutcomeType
 import com.shelfie.app.domain.matching.TextNormalizer
 import com.shelfie.app.domain.model.AuthorWork
 import com.shelfie.app.domain.model.BookStatus
@@ -24,6 +25,12 @@ enum class AuthorWorksFilter {
     OWNED
 }
 
+sealed interface AuthorDetailFeedbackEvent {
+    data class AlreadyInWishlist(val title: String) : AuthorDetailFeedbackEvent
+
+    data class AlreadyOwned(val title: String) : AuthorDetailFeedbackEvent
+}
+
 data class AuthorDetailUiState(
     val authorName: String = "",
     val isLoading: Boolean = true,
@@ -35,7 +42,8 @@ data class AuthorDetailUiState(
     val missingCount: Int = 0,
     val wishlistCount: Int = 0,
     val filter: AuthorWorksFilter = AuthorWorksFilter.ALL,
-    val searchQuery: String = ""
+    val searchQuery: String = "",
+    val feedbackEvent: AuthorDetailFeedbackEvent? = null
 )
 
 class AuthorDetailViewModel(
@@ -50,6 +58,8 @@ class AuthorDetailViewModel(
     private val remoteFetchFailed = MutableStateFlow(false)
     private val filter = MutableStateFlow(AuthorWorksFilter.ALL)
     private val searchQuery = MutableStateFlow("")
+    private val feedbackEvent = MutableStateFlow<AuthorDetailFeedbackEvent?>(null)
+    private val inFlightWorkKeys = mutableSetOf<String>()
     private var resolvedAuthorKey: String? = initialAuthorKey
 
     private val loadStatusFlow =
@@ -58,8 +68,8 @@ class AuthorDetailViewModel(
         }
 
     private val filterControlsFlow =
-        combine(filter, searchQuery) { selectedFilter, query ->
-            selectedFilter to query
+        combine(filter, searchQuery, feedbackEvent) { selectedFilter, query, event ->
+            Triple(selectedFilter, query, event)
         }
 
     val uiState: StateFlow<AuthorDetailUiState> =
@@ -70,7 +80,7 @@ class AuthorDetailViewModel(
             filterControlsFlow
         ) { localBooks, remote, loadStatus, controls ->
             val (loading, cached, failed) = loadStatus
-            val (selectedFilter, query) = controls
+            val (selectedFilter, query, event) = controls
 
             val merged =
                 AuthorBibliographyMatcher.mergeBibliography(
@@ -107,7 +117,8 @@ class AuthorDetailViewModel(
                 missingCount = merged.count { it.ownership != WorkOwnership.OWNED },
                 wishlistCount = merged.count { it.ownership == WorkOwnership.WISHLIST },
                 filter = selectedFilter,
-                searchQuery = query
+                searchQuery = query,
+                feedbackEvent = event
             )
         }.stateIn(
             scope = viewModelScope,
@@ -158,28 +169,57 @@ class AuthorDetailViewModel(
     }
 
     fun markWorkAsOwned(work: AuthorWork) {
+        val lockKey = work.workId.ifBlank { TextNormalizer.normalizeTitle(work.title) }
+        if (!inFlightWorkKeys.add(lockKey)) return
         viewModelScope.launch {
-            val defaultShelf = preferencesRepository.getPreferencesOnce().defaultShelfLabel.takeIf { it.isNotBlank() }
-            repository.addAuthorWorkToLibrary(
-                work = work,
-                status = BookStatus.OWNED,
-                shelfLabel = defaultShelf
-            )
+            try {
+                val defaultShelf =
+                    preferencesRepository.getPreferencesOnce().defaultShelfLabel.takeIf { it.isNotBlank() }
+                val result =
+                    repository.addAuthorWorkToLibrary(
+                        work = work,
+                        status = BookStatus.OWNED,
+                        shelfLabel = defaultShelf
+                    )
+                if (result.outcome == SaveBookOutcomeType.ALREADY_OWNED) {
+                    feedbackEvent.value = AuthorDetailFeedbackEvent.AlreadyOwned(work.title)
+                }
+            } finally {
+                inFlightWorkKeys.remove(lockKey)
+            }
         }
     }
 
     fun toggleWorkWishlist(work: AuthorWork) {
+        val lockKey = work.workId.ifBlank { TextNormalizer.normalizeTitle(work.title) }
+        if (!inFlightWorkKeys.add(lockKey)) return
         viewModelScope.launch {
-            val matchedId = work.matchedLibraryBookId
-            if (work.ownership == WorkOwnership.WISHLIST && matchedId != null) {
-                repository.deleteBook(matchedId)
-            } else {
-                repository.addAuthorWorkToLibrary(
-                    work = work,
-                    status = BookStatus.WISHLIST
-                )
+            try {
+                val matchedId = work.matchedLibraryBookId
+                if (work.ownership == WorkOwnership.WISHLIST && matchedId != null) {
+                    repository.deleteBook(matchedId)
+                } else {
+                    val result =
+                        repository.addAuthorWorkToLibrary(
+                            work = work,
+                            status = BookStatus.WISHLIST
+                        )
+                    when (result.outcome) {
+                        SaveBookOutcomeType.ALREADY_IN_WISHLIST ->
+                            feedbackEvent.value = AuthorDetailFeedbackEvent.AlreadyInWishlist(work.title)
+                        SaveBookOutcomeType.ALREADY_OWNED ->
+                            feedbackEvent.value = AuthorDetailFeedbackEvent.AlreadyOwned(work.title)
+                        SaveBookOutcomeType.SAVED, SaveBookOutcomeType.UPDATED -> Unit
+                    }
+                }
+            } finally {
+                inFlightWorkKeys.remove(lockKey)
             }
         }
+    }
+
+    fun consumeFeedbackEvent() {
+        feedbackEvent.value = null
     }
 
     class Factory(

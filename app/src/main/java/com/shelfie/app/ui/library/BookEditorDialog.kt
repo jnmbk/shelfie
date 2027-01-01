@@ -45,6 +45,8 @@ import androidx.compose.ui.unit.dp
 import com.shelfie.app.R
 import com.shelfie.app.domain.model.Book
 import com.shelfie.app.domain.model.BookStatus
+import com.shelfie.app.domain.model.Bookcase
+import com.shelfie.app.domain.model.BookcaseNaming
 import com.shelfie.app.domain.model.CatalogBook
 import com.shelfie.app.ui.components.BookCoverThumbnail
 
@@ -52,6 +54,9 @@ import com.shelfie.app.ui.components.BookCoverThumbnail
 fun BookEditorDialog(
     initialBook: Book? = null,
     defaultShelfLabel: String = "",
+    bookcases: List<Bookcase> = emptyList(),
+    initialBookcaseId: Long? = null,
+    initialShelfNumber: Int? = null,
     catalogResults: List<CatalogBook> = emptyList(),
     isSearchingCatalog: Boolean = false,
     onSearchCatalog: (String) -> Unit = {},
@@ -63,6 +68,8 @@ fun BookEditorDialog(
     var author by remember { mutableStateOf(initialBook?.author.orEmpty()) }
     var yearText by remember { mutableStateOf(initialBook?.publishedYear?.toString().orEmpty()) }
     var isbn by remember { mutableStateOf(initialBook?.isbn.orEmpty()) }
+    var selectedBookcaseId by remember { mutableStateOf(initialBook?.bookcaseId ?: initialBookcaseId) }
+    var selectedShelfNumber by remember { mutableStateOf(initialBook?.shelfNumber ?: initialShelfNumber) }
     var shelfLabel by remember { mutableStateOf(initialBook?.shelfLabel ?: defaultShelfLabel) }
     var notes by remember { mutableStateOf(initialBook?.notes.orEmpty()) }
     var status by remember { mutableStateOf(initialBook?.status ?: BookStatus.OWNED) }
@@ -228,13 +235,25 @@ fun BookEditorDialog(
                     )
                 }
 
-                OutlinedTextField(
-                    value = shelfLabel,
-                    onValueChange = { shelfLabel = it },
-                    label = { Text(stringResource(R.string.book_form_shelf_label)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                if (bookcases.isNotEmpty()) {
+                    BookcaseShelfSelector(
+                        bookcases = bookcases,
+                        selectedBookcaseId = selectedBookcaseId,
+                        selectedShelfNumber = selectedShelfNumber,
+                        onSelect = { caseId, shelfNum ->
+                            selectedBookcaseId = caseId
+                            selectedShelfNumber = shelfNum
+                        }
+                    )
+                } else {
+                    OutlinedTextField(
+                        value = shelfLabel,
+                        onValueChange = { shelfLabel = it },
+                        label = { Text(stringResource(R.string.book_form_shelf_label)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
 
                 OutlinedTextField(
                     value = notes,
@@ -270,6 +289,20 @@ fun BookEditorDialog(
         confirmButton = {
             Button(
                 onClick = {
+                    val selectedCase = bookcases.firstOrNull { it.id == selectedBookcaseId }
+                    val finalShelfNumber =
+                        if (selectedCase != null) {
+                            (selectedShelfNumber ?: 1).coerceIn(1, selectedCase.shelfCount)
+                        } else {
+                            null
+                        }
+                    val finalShelfLabel =
+                        when {
+                            selectedCase != null && finalShelfNumber != null ->
+                                BookcaseNaming.formatShelfLocation(selectedCase, finalShelfNumber)
+                            bookcases.isNotEmpty() -> null
+                            else -> shelfLabel.trim().takeIf { it.isNotBlank() }
+                        }
                     val saved =
                         (initialBook ?: Book(title = "", author = "")).copy(
                             title = title.trim(),
@@ -280,7 +313,9 @@ fun BookEditorDialog(
                             publishedYear = yearText.toIntOrNull(),
                             coverUrl = coverUrl,
                             description = description,
-                            shelfLabel = shelfLabel.trim().takeIf { it.isNotBlank() },
+                            bookcaseId = selectedCase?.id,
+                            shelfNumber = finalShelfNumber,
+                            shelfLabel = finalShelfLabel,
                             notes = notes.trim().takeIf { it.isNotBlank() },
                             status = status
                         )

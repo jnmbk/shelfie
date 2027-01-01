@@ -38,13 +38,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,6 +64,27 @@ import com.shelfie.app.ui.components.BookCoverThumbnail
 @Composable
 fun AuthorDetailScreen(viewModel: AuthorDetailViewModel, onNavigateBack: () -> Unit) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    val feedbackEvent = state.feedbackEvent
+    LaunchedEffect(feedbackEvent) {
+        when (feedbackEvent) {
+            is AuthorDetailFeedbackEvent.AlreadyInWishlist -> {
+                snackbarHostState.showSnackbar(
+                    context.getString(R.string.library_duplicate_wishlist_message, feedbackEvent.title)
+                )
+                viewModel.consumeFeedbackEvent()
+            }
+            is AuthorDetailFeedbackEvent.AlreadyOwned -> {
+                snackbarHostState.showSnackbar(
+                    context.getString(R.string.library_duplicate_owned_message, feedbackEvent.title)
+                )
+                viewModel.consumeFeedbackEvent()
+            }
+            null -> Unit
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -90,7 +116,8 @@ fun AuthorDetailScreen(viewModel: AuthorDetailViewModel, onNavigateBack: () -> U
                     }
                 }
             )
-        }
+        },
+        snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { innerPadding ->
         LazyColumn(
             modifier =

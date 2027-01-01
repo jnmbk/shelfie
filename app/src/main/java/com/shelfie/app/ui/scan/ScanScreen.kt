@@ -94,6 +94,7 @@ import com.shelfie.app.domain.scanner.ScanStage
 import com.shelfie.app.domain.scanner.ScanStepState
 import com.shelfie.app.domain.scanner.ScanSummary
 import com.shelfie.app.ui.components.BookCoverThumbnail
+import com.shelfie.app.ui.library.BookcaseShelfSelector
 import java.io.File
 import kotlinx.coroutines.launch
 
@@ -507,14 +508,24 @@ fun ScanScreen(viewModel: ScanViewModel, onOpenSettings: () -> Unit, onBooksImpo
                                 }
                             }
 
-                            OutlinedTextField(
-                                value = state.batchShelfLabel,
-                                onValueChange = viewModel::updateBatchShelfLabel,
-                                label = { Text(stringResource(R.string.scan_batch_shelf_label)) },
-                                placeholder = { Text(stringResource(R.string.scan_batch_shelf_placeholder)) },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
+                            if (state.bookcases.isNotEmpty()) {
+                                BookcaseShelfSelector(
+                                    bookcases = state.bookcases,
+                                    selectedBookcaseId = state.selectedBookcaseId,
+                                    selectedShelfNumber = state.selectedShelfNumber,
+                                    onSelect = viewModel::selectBatchShelf,
+                                    title = stringResource(R.string.scan_batch_shelf_label)
+                                )
+                            } else {
+                                OutlinedTextField(
+                                    value = state.batchShelfLabel,
+                                    onValueChange = viewModel::updateBatchShelfLabel,
+                                    label = { Text(stringResource(R.string.scan_batch_shelf_label)) },
+                                    placeholder = { Text(stringResource(R.string.scan_batch_shelf_placeholder)) },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
                         }
                     }
                 }

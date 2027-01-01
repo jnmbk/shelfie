@@ -59,8 +59,10 @@ fun BookDetailScreen(
     onExploreAuthor: (authorName: String, authorKey: String?) -> Unit
 ) {
     val book by remember(bookId) { viewModel.observeBook(bookId) }.collectAsStateWithLifecycle(initialValue = null)
+    val libraryState by viewModel.uiState.collectAsStateWithLifecycle()
     var showEditDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
+    var showMoveShelfDialog by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -238,11 +240,30 @@ fun BookDetailScreen(
                             value = isbn
                         )
                     }
-                    currentBook.shelfLabel?.let { shelf ->
-                        DetailMetadataRow(
-                            label = stringResource(R.string.book_detail_shelf),
-                            value = shelf
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.book_detail_shelf),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = currentBook.shelfLabel ?: stringResource(R.string.shelf_unassigned_short),
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            if (libraryState.bookcases.isNotEmpty()) {
+                                TextButton(onClick = { showMoveShelfDialog = true }) {
+                                    Text(stringResource(R.string.shelf_change_action))
+                                }
+                            }
+                        }
                     }
                     DetailMetadataRow(
                         label = stringResource(R.string.book_form_status_label),
@@ -292,10 +313,25 @@ fun BookDetailScreen(
     if (showEditDialog && currentBook != null) {
         BookEditorDialog(
             initialBook = currentBook,
+            bookcases = libraryState.bookcases,
             onDismiss = { showEditDialog = false },
             onSave = { updated ->
                 viewModel.saveBook(updated)
                 showEditDialog = false
+            }
+        )
+    }
+
+    if (showMoveShelfDialog && currentBook != null) {
+        MoveToShelfDialog(
+            bookCount = 1,
+            bookcases = libraryState.bookcases,
+            initialBookcaseId = currentBook.bookcaseId,
+            initialShelfNumber = currentBook.shelfNumber,
+            onDismiss = { showMoveShelfDialog = false },
+            onConfirm = { bookcase, shelfNumber ->
+                viewModel.assignBooksToShelf(listOf(currentBook.id), bookcase, shelfNumber)
+                showMoveShelfDialog = false
             }
         )
     }
