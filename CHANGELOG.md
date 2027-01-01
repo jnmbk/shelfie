@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.1.7](https://github.com/jnmbk/shelfie/compare/v0.1.6...v0.1.7) (2027-01-01)
+
+
+### Features
+
+* **data:** add named shelves, cover color cache and Room v2-to-v3 migration ([1fb5f65](https://github.com/jnmbk/shelfie/commit/1fb5f65f480413b2625d58003f77d0b359ed866f))
+* **library:** add 3D spine shelf view, flat cover toggle and shelf naming presets ([316bf51](https://github.com/jnmbk/shelfie/commit/316bf51d39a76b908f0c63bbaa36d48ae2db03bb))
+* **library:** remove stats strip and show counts in filter chips ([6d96cd9](https://github.com/jnmbk/shelfie/commit/6d96cd992ffc027e0ce46d1a439f1fa3c9926375))
+
 ## [0.1.6](https://github.com/jnmbk/shelfie/compare/v0.1.5...v0.1.6) (2027-01-01)
 
 
