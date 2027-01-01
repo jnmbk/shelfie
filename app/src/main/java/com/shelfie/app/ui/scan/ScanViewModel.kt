@@ -135,6 +135,7 @@ class ScanViewModel(
 
         scanJob?.cancel()
         scanStartTimeMillis = System.currentTimeMillis()
+        val candidateLock = Any()
         val streamedRawCandidates = mutableListOf<BookCandidate>()
 
         scanJob =
@@ -165,10 +166,14 @@ class ScanViewModel(
                                 internalState.update { it.copy(progress = progress) }
                             },
                             onCandidateFound = { candidate ->
-                                streamedRawCandidates.add(candidate)
+                                val snapshot =
+                                    synchronized(candidateLock) {
+                                        streamedRawCandidates.add(candidate)
+                                        streamedRawCandidates.toList()
+                                    }
                                 val liveMerged =
                                     AuthorBibliographyMatcher.deduplicateAndAnnotateCandidates(
-                                        candidates = streamedRawCandidates.toList(),
+                                        candidates = snapshot,
                                         existingLibraryBooks = existingBooks
                                     )
                                 internalState.update { it.copy(candidates = liveMerged) }
@@ -200,9 +205,15 @@ class ScanViewModel(
                         )
                     }
                 } catch (_: CancellationException) {
+                    val partialSnapshot =
+                        synchronized(candidateLock) {
+                            streamedRawCandidates.sortedWith(
+                                compareBy<BookCandidate>({ it.sourcePhotoIndex }, { it.orderInPhoto })
+                            )
+                        }
                     finalizeCancelledScan(
                         totalPhotos = photos.size,
-                        rawPartialCandidates = streamedRawCandidates.toList(),
+                        rawPartialCandidates = partialSnapshot,
                         existingBooks = existingBooks
                     )
                 }
@@ -223,9 +234,13 @@ class ScanViewModel(
     ) {
         val snapshot = internalState.value
         val lastProgress = snapshot.progress
+        val orderedPartial =
+            rawPartialCandidates.sortedWith(
+                compareBy<BookCandidate>({ it.sourcePhotoIndex }, { it.orderInPhoto })
+            )
         val finalCandidates =
             AuthorBibliographyMatcher.deduplicateAndAnnotateCandidates(
-                candidates = rawPartialCandidates,
+                candidates = orderedPartial,
                 existingLibraryBooks = existingBooks
             )
         val elapsedMs = System.currentTimeMillis() - scanStartTimeMillis

@@ -622,19 +622,26 @@ private fun ScanProgressCard(progress: ScanProgress?, totalPhotos: Int, onCancel
     val catalogDetail =
         if (currentStage == ScanStage.MATCHING_CATALOG && progress != null && progress.totalItemsInPhoto > 0) {
             val activeLabel = progress.activeBookLabel?.takeIf { it.isNotBlank() }
-            if (activeLabel != null) {
-                stringResource(
-                    R.string.scan_step_detail_catalog_book,
-                    progress.matchedItemsInPhoto.coerceAtMost(progress.totalItemsInPhoto),
-                    progress.totalItemsInPhoto,
-                    activeLabel
-                )
-            } else {
-                stringResource(
-                    R.string.scan_step_detail_catalog_count,
-                    progress.matchedItemsInPhoto,
-                    progress.totalItemsInPhoto
-                )
+            val matched = progress.matchedItemsInPhoto.coerceAtMost(progress.totalItemsInPhoto)
+            val total = progress.totalItemsInPhoto
+            val workers = progress.activeParallelWorkers
+            when {
+                progress.isRateLimited && workers > 0 ->
+                    stringResource(R.string.scan_step_detail_catalog_throttled, matched, total, workers)
+                workers > 1 && activeLabel != null ->
+                    stringResource(
+                        R.string.scan_step_detail_catalog_parallel_book,
+                        matched,
+                        total,
+                        workers,
+                        activeLabel
+                    )
+                workers > 1 ->
+                    stringResource(R.string.scan_step_detail_catalog_parallel, matched, total, workers)
+                activeLabel != null ->
+                    stringResource(R.string.scan_step_detail_catalog_book, matched, total, activeLabel)
+                else ->
+                    stringResource(R.string.scan_step_detail_catalog_count, matched, total)
             }
         } else {
             null

@@ -98,6 +98,9 @@
   <string name="scan_step_detail_gemini">Gemini Vision AI</string>
   <string name="scan_step_detail_catalog_book">%1$d/%2$d · %3$s</string>
   <string name="scan_step_detail_catalog_count">%1$d/%2$d kitap</string>
+  <string name="scan_step_detail_catalog_parallel">%1$d/%2$d kitap · %3$d paralel</string>
+  <string name="scan_step_detail_catalog_parallel_book">%1$d/%2$d · %3$d paralel · %4$s</string>
+  <string name="scan_step_detail_catalog_throttled">%1$d/%2$d kitap · %3$d paralel (hız sınırlı)</string>
   <string name="scan_summary_completed">Tarama tamamlandı (%%%1$d)</string>
   <string name="scan_summary_cancelled">Tarama iptal edildi (%%%1$d)</string>
   <string name="scan_summary_duration">%1$.1f sn</string>

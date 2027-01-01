@@ -98,6 +98,9 @@
   <string name="scan_step_detail_gemini">Gemini Vision AI</string>
   <string name="scan_step_detail_catalog_book">%1$d/%2$d · %3$s</string>
   <string name="scan_step_detail_catalog_count">%1$d/%2$d books</string>
+  <string name="scan_step_detail_catalog_parallel">%1$d/%2$d books · %3$d parallel</string>
+  <string name="scan_step_detail_catalog_parallel_book">%1$d/%2$d · %3$d parallel · %4$s</string>
+  <string name="scan_step_detail_catalog_throttled">%1$d/%2$d books · %3$d parallel (throttled)</string>
   <string name="scan_summary_completed">Scan completed (%1$d%%)</string>
   <string name="scan_summary_cancelled">Scan cancelled (%1$d%%)</string>
   <string name="scan_summary_duration">%1$.1f s</string>
