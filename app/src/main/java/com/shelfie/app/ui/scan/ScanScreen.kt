@@ -5,6 +5,8 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,10 +31,13 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CameraAlt
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.QrCodeScanner
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -69,6 +74,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -78,11 +84,15 @@ import coil.compose.AsyncImage
 import com.shelfie.app.R
 import com.shelfie.app.data.scanner.IsbnBarcodeScanner
 import com.shelfie.app.data.scanner.IsbnScanResult
-import com.shelfie.app.data.scanner.ScanStage
 import com.shelfie.app.domain.matching.FuzzyBookMatcher
 import com.shelfie.app.domain.model.BookCandidate
 import com.shelfie.app.domain.model.RecognitionSource
 import com.shelfie.app.domain.model.ScanMode
+import com.shelfie.app.domain.scanner.ScanProgress
+import com.shelfie.app.domain.scanner.ScanProgressCalculator
+import com.shelfie.app.domain.scanner.ScanStage
+import com.shelfie.app.domain.scanner.ScanStepState
+import com.shelfie.app.domain.scanner.ScanSummary
 import com.shelfie.app.ui.components.BookCoverThumbnail
 import java.io.File
 import kotlinx.coroutines.launch
@@ -390,47 +400,20 @@ fun ScanScreen(viewModel: ScanViewModel, onOpenSettings: () -> Unit, onBooksImpo
 
             if (state.isScanning) {
                 item {
-                    val progress = state.progress
-                    Card(
-                        shape = RoundedCornerShape(14.dp),
-                        colors =
-                        CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                    ScanProgressCard(
+                        progress = state.progress,
+                        totalPhotos = state.selectedPhotos.size,
+                        onCancel = viewModel::cancelScan
+                    )
+                }
+            } else {
+                val summary = state.scanSummary
+                if (summary != null) {
+                    item {
+                        ScanSummaryCard(
+                            summary = summary,
+                            onDismiss = viewModel::dismissSummary
                         )
-                    ) {
-                        Column(
-                            modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            if (progress != null) {
-                                Text(
-                                    text =
-                                    stringResource(
-                                        R.string.scan_progress_photo,
-                                        progress.currentPhotoIndex,
-                                        progress.totalPhotos
-                                    ),
-                                    style = MaterialTheme.typography.titleMedium
-                                )
-                                Text(
-                                    text = stageLabel(progress.stage),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                LinearProgressIndicator(
-                                    progress = {
-                                        progress.currentPhotoIndex.toFloat() /
-                                            progress.totalPhotos.coerceAtLeast(1).toFloat()
-                                    },
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            } else {
-                                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                            }
-                        }
                     }
                 }
             }
@@ -452,7 +435,7 @@ fun ScanScreen(viewModel: ScanViewModel, onOpenSettings: () -> Unit, onBooksImpo
                 }
             }
 
-            if (state.hasCompletedScan && state.candidates.isEmpty()) {
+            if (!state.isScanning && state.hasCompletedScan && state.candidates.isEmpty()) {
                 item {
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
@@ -473,68 +456,88 @@ fun ScanScreen(viewModel: ScanViewModel, onOpenSettings: () -> Unit, onBooksImpo
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = stringResource(R.string.scan_results_header, state.candidates.size),
+                            text =
+                            stringResource(
+                                if (state.isScanning) {
+                                    R.string.scan_results_streaming_header
+                                } else {
+                                    R.string.scan_results_header
+                                },
+                                state.candidates.size
+                            ),
                             style = MaterialTheme.typography.titleLarge,
                             modifier = Modifier.fillMaxWidth()
                         )
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            OutlinedButton(
-                                onClick = viewModel::selectAllNewCandidates,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                modifier = Modifier.height(34.dp)
+                        if (state.isScanning) {
+                            Text(
+                                text = stringResource(R.string.scan_results_streaming_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        } else {
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Text(
-                                    text = stringResource(R.string.scan_select_all_new),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
+                                OutlinedButton(
+                                    onClick = viewModel::selectAllNewCandidates,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    modifier = Modifier.height(34.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.scan_select_all_new),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                                TextButton(
+                                    onClick = viewModel::deselectAllCandidates,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    modifier = Modifier.height(34.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.scan_deselect_all),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
                             }
-                            TextButton(
-                                onClick = viewModel::deselectAllCandidates,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                modifier = Modifier.height(34.dp)
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.scan_deselect_all),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-                        }
 
-                        OutlinedTextField(
-                            value = state.batchShelfLabel,
-                            onValueChange = viewModel::updateBatchShelfLabel,
-                            label = { Text(stringResource(R.string.scan_batch_shelf_label)) },
-                            placeholder = { Text(stringResource(R.string.scan_batch_shelf_placeholder)) },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                            OutlinedTextField(
+                                value = state.batchShelfLabel,
+                                onValueChange = viewModel::updateBatchShelfLabel,
+                                label = { Text(stringResource(R.string.scan_batch_shelf_label)) },
+                                placeholder = { Text(stringResource(R.string.scan_batch_shelf_placeholder)) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                     }
                 }
 
                 items(state.candidates, key = { it.id }) { candidate ->
                     DetectedCandidateCard(
                         candidate = candidate,
+                        interactive = !state.isScanning,
                         onToggleSelect = { viewModel.toggleCandidateSelection(candidate.id) },
                         onEdit = { editingCandidate = candidate },
                         onRemove = { viewModel.removeCandidate(candidate.id) }
                     )
                 }
 
-                item {
-                    Button(
-                        onClick = viewModel::saveSelectedCandidates,
-                        enabled = state.selectedCandidateCount > 0,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(stringResource(R.string.scan_save_selected, state.selectedCandidateCount))
+                if (!state.isScanning) {
+                    item {
+                        Button(
+                            onClick = viewModel::saveSelectedCandidates,
+                            enabled = state.selectedCandidateCount > 0,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(stringResource(R.string.scan_save_selected, state.selectedCandidateCount))
+                        }
                     }
                 }
             }
@@ -591,10 +594,332 @@ private fun EngineStatusBanner(scanMode: ScanMode, hasGeminiKey: Boolean, onConf
     }
 }
 
+@Composable
+private fun ScanProgressCard(progress: ScanProgress?, totalPhotos: Int, onCancel: () -> Unit) {
+    val targetFraction = (progress?.progressFraction ?: 0.02f).coerceIn(0f, 1f)
+    val animatedFraction by animateFloatAsState(
+        targetValue = targetFraction,
+        animationSpec = tween(durationMillis = 240),
+        label = "scanProgressFraction"
+    )
+    val displayPercent = progress?.percent ?: 0
+    val photoIndex = progress?.currentPhotoIndex ?: 1
+    val safeTotalPhotos = (progress?.totalPhotos ?: totalPhotos).coerceAtLeast(1)
+    val currentStage = progress?.stage ?: ScanStage.READING_IMAGE
+
+    val recognizeDetail =
+        when (currentStage) {
+            ScanStage.RUNNING_GEMINI -> stringResource(R.string.scan_step_detail_gemini)
+            ScanStage.RUNNING_OCR ->
+                stringResource(
+                    R.string.scan_step_detail_ocr,
+                    progress?.ocrOrientationsCompleted ?: 0,
+                    progress?.ocrOrientationsTotal ?: 3
+                )
+            else -> null
+        }
+
+    val catalogDetail =
+        if (currentStage == ScanStage.MATCHING_CATALOG && progress != null && progress.totalItemsInPhoto > 0) {
+            val activeLabel = progress.activeBookLabel?.takeIf { it.isNotBlank() }
+            if (activeLabel != null) {
+                stringResource(
+                    R.string.scan_step_detail_catalog_book,
+                    progress.matchedItemsInPhoto.coerceAtMost(progress.totalItemsInPhoto),
+                    progress.totalItemsInPhoto,
+                    activeLabel
+                )
+            } else {
+                stringResource(
+                    R.string.scan_step_detail_catalog_count,
+                    progress.matchedItemsInPhoto,
+                    progress.totalItemsInPhoto
+                )
+            }
+        } else {
+            null
+        }
+
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors =
+        CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+        )
+    ) {
+        Column(
+            modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.scan_progress_photo, photoIndex, safeTotalPhotos),
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = stringResource(R.string.scan_progress_percent, displayPercent),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    softWrap = false
+                )
+                TextButton(
+                    onClick = onCancel,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.scan_cancel_action),
+                        color = MaterialTheme.colorScheme.error,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+
+            LinearProgressIndicator(
+                progress = { animatedFraction },
+                modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(4.dp))
+            )
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                ScanProgressStepRow(
+                    title = stringResource(R.string.scan_step_prepare),
+                    detail = null,
+                    state = ScanProgressCalculator.stepState(currentStage, 0)
+                )
+                ScanProgressStepRow(
+                    title = stringResource(R.string.scan_step_recognize),
+                    detail = recognizeDetail,
+                    state = ScanProgressCalculator.stepState(currentStage, 1)
+                )
+                ScanProgressStepRow(
+                    title = stringResource(R.string.scan_step_catalog),
+                    detail = catalogDetail,
+                    state = ScanProgressCalculator.stepState(currentStage, 2)
+                )
+                ScanProgressStepRow(
+                    title = stringResource(R.string.scan_step_finalize),
+                    detail = null,
+                    state = ScanProgressCalculator.stepState(currentStage, 3)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScanProgressStepRow(title: String, detail: String?, state: ScanStepState) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Box(
+            modifier = Modifier.size(20.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            when (state) {
+                ScanStepState.COMPLETED -> {
+                    Icon(
+                        imageVector = Icons.Outlined.CheckCircle,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                ScanStepState.ACTIVE -> {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp
+                    )
+                }
+                ScanStepState.PENDING -> {
+                    Icon(
+                        imageVector = Icons.Outlined.RadioButtonUnchecked,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (state == ScanStepState.ACTIVE) FontWeight.SemiBold else FontWeight.Normal,
+                color =
+                when (state) {
+                    ScanStepState.ACTIVE -> MaterialTheme.colorScheme.onSurface
+                    ScanStepState.COMPLETED -> MaterialTheme.colorScheme.onSurfaceVariant
+                    ScanStepState.PENDING -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (!detail.isNullOrBlank()) {
+                Text(
+                    text = detail,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ScanSummaryCard(summary: ScanSummary, onDismiss: () -> Unit) {
+    val containerColor =
+        if (summary.cancelled) {
+            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)
+        } else {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+        }
+    val accentColor =
+        if (summary.cancelled) {
+            MaterialTheme.colorScheme.onSecondaryContainer
+        } else {
+            MaterialTheme.colorScheme.primary
+        }
+
+    val engineText =
+        when {
+            summary.usedGeminiFallbackToOcr -> stringResource(R.string.scan_summary_engine_fallback)
+            summary.usedGemini -> stringResource(R.string.scan_summary_engine_gemini)
+            else -> stringResource(R.string.scan_summary_engine_mlkit)
+        }
+
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = containerColor)
+    ) {
+        Column(
+            modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = if (summary.cancelled) Icons.Outlined.Info else Icons.Outlined.CheckCircle,
+                    contentDescription = null,
+                    tint = accentColor,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text =
+                    stringResource(
+                        if (summary.cancelled) {
+                            R.string.scan_summary_cancelled
+                        } else {
+                            R.string.scan_summary_completed
+                        },
+                        summary.finalPercent
+                    ),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.size(30.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Close,
+                        contentDescription = stringResource(R.string.scan_dismiss_summary),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                SummaryMetricChip(
+                    text = stringResource(R.string.scan_summary_duration, summary.durationMillis / 1000.0),
+                    modifier = Modifier.align(Alignment.CenterVertically)
+                )
+                SummaryMetricChip(
+                    text = engineText,
+                    modifier = Modifier.align(Alignment.CenterVertically)
+                )
+                if (summary.totalFound > 0) {
+                    SummaryMetricChip(
+                        text =
+                        stringResource(
+                            R.string.scan_summary_catalog_matched,
+                            summary.catalogMatchedCount,
+                            summary.totalFound
+                        ),
+                        modifier = Modifier.align(Alignment.CenterVertically)
+                    )
+                }
+                if (summary.colorMatchedCount > 0) {
+                    SummaryMetricChip(
+                        text = stringResource(R.string.scan_summary_color_matched, summary.colorMatchedCount),
+                        modifier = Modifier.align(Alignment.CenterVertically)
+                    )
+                }
+                if (summary.alreadyInLibraryCount > 0) {
+                    SummaryMetricChip(
+                        text = stringResource(R.string.scan_summary_already_owned, summary.alreadyInLibraryCount),
+                        modifier = Modifier.align(Alignment.CenterVertically)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SummaryMetricChip(text: String, modifier: Modifier = Modifier) {
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.8f),
+        modifier = modifier
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+        )
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DetectedCandidateCard(
     candidate: BookCandidate,
+    interactive: Boolean = true,
     onToggleSelect: () -> Unit,
     onEdit: () -> Unit,
     onRemove: () -> Unit
@@ -615,7 +940,8 @@ private fun DetectedCandidateCard(
         ) {
             Checkbox(
                 checked = candidate.selected,
-                onCheckedChange = { onToggleSelect() }
+                enabled = interactive,
+                onCheckedChange = { if (interactive) onToggleSelect() }
             )
             BookCoverThumbnail(
                 title = candidate.title,
@@ -699,20 +1025,22 @@ private fun DetectedCandidateCard(
                     )
                 }
             }
-            Column {
-                IconButton(onClick = onEdit, modifier = Modifier.size(34.dp)) {
-                    Icon(
-                        imageVector = Icons.Outlined.Edit,
-                        contentDescription = stringResource(R.string.action_edit),
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                IconButton(onClick = onRemove, modifier = Modifier.size(34.dp)) {
-                    Icon(
-                        imageVector = Icons.Outlined.Close,
-                        contentDescription = stringResource(R.string.action_remove),
-                        modifier = Modifier.size(18.dp)
-                    )
+            if (interactive) {
+                Column {
+                    IconButton(onClick = onEdit, modifier = Modifier.size(34.dp)) {
+                        Icon(
+                            imageVector = Icons.Outlined.Edit,
+                            contentDescription = stringResource(R.string.action_edit),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    IconButton(onClick = onRemove, modifier = Modifier.size(34.dp)) {
+                        Icon(
+                            imageVector = Icons.Outlined.Close,
+                            contentDescription = stringResource(R.string.action_remove),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
         }
@@ -776,14 +1104,6 @@ private fun EditCandidateDialog(candidate: BookCandidate, onDismiss: () -> Unit,
             }
         }
     )
-}
-
-@Composable
-private fun stageLabel(stage: ScanStage): String = when (stage) {
-    ScanStage.READING_IMAGE -> stringResource(R.string.scan_stage_reading)
-    ScanStage.RUNNING_GEMINI -> stringResource(R.string.scan_stage_gemini)
-    ScanStage.RUNNING_OCR -> stringResource(R.string.scan_stage_ocr)
-    ScanStage.MATCHING_CATALOG -> stringResource(R.string.scan_stage_catalog)
 }
 
 private fun createCameraCaptureUri(context: Context): Uri {

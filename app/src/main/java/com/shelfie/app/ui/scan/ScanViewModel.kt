@@ -7,11 +7,17 @@ import androidx.lifecycle.viewModelScope
 import com.shelfie.app.data.local.UserPreferences
 import com.shelfie.app.data.local.UserPreferencesRepository
 import com.shelfie.app.data.repository.LibraryRepository
-import com.shelfie.app.data.scanner.ScanProgress
 import com.shelfie.app.data.scanner.ShelfPhotoScanner
+import com.shelfie.app.domain.matching.AuthorBibliographyMatcher
 import com.shelfie.app.domain.model.Book
 import com.shelfie.app.domain.model.BookCandidate
 import com.shelfie.app.domain.model.BookStatus
+import com.shelfie.app.domain.model.RecognitionSource
+import com.shelfie.app.domain.scanner.ScanProgress
+import com.shelfie.app.domain.scanner.ScanProgressCalculator
+import com.shelfie.app.domain.scanner.ScanSummary
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -22,6 +28,7 @@ import kotlinx.coroutines.launch
 
 sealed interface IsbnFeedbackEvent {
     data class Found(val title: String) : IsbnFeedbackEvent
+
     data class NotFound(val isbn: String) : IsbnFeedbackEvent
 }
 
@@ -30,6 +37,7 @@ data class ScanUiState(
     val isScanning: Boolean = false,
     val isLookingUpIsbn: Boolean = false,
     val progress: ScanProgress? = null,
+    val scanSummary: ScanSummary? = null,
     val hasCompletedScan: Boolean = false,
     val candidates: List<BookCandidate> = emptyList(),
     val batchShelfLabel: String = "",
@@ -47,6 +55,7 @@ private data class ScanInternalState(
     val isScanning: Boolean = false,
     val isLookingUpIsbn: Boolean = false,
     val progress: ScanProgress? = null,
+    val scanSummary: ScanSummary? = null,
     val hasCompletedScan: Boolean = false,
     val candidates: List<BookCandidate> = emptyList(),
     val batchShelfLabel: String? = null,
@@ -62,6 +71,8 @@ class ScanViewModel(
     private val preferencesRepository: UserPreferencesRepository
 ) : ViewModel() {
     private val internalState = MutableStateFlow(ScanInternalState())
+    private var scanJob: Job? = null
+    private var scanStartTimeMillis: Long = 0L
 
     val uiState: StateFlow<ScanUiState> =
         combine(
@@ -73,6 +84,7 @@ class ScanViewModel(
                 isScanning = state.isScanning,
                 isLookingUpIsbn = state.isLookingUpIsbn,
                 progress = state.progress,
+                scanSummary = state.scanSummary,
                 hasCompletedScan = state.hasCompletedScan,
                 candidates = state.candidates,
                 batchShelfLabel = state.batchShelfLabel ?: prefs.defaultShelfLabel,
@@ -106,6 +118,8 @@ class ScanViewModel(
     }
 
     fun clearPhotos() {
+        scanJob?.cancel()
+        scanJob = null
         internalState.update {
             ScanInternalState(batchShelfLabel = it.batchShelfLabel)
         }
@@ -119,45 +133,135 @@ class ScanViewModel(
         val photos = internalState.value.selectedPhotos
         if (photos.isEmpty() || internalState.value.isScanning) return
 
-        viewModelScope.launch {
-            internalState.update {
-                it.copy(
-                    isScanning = true,
-                    hasCompletedScan = false,
-                    progress = null,
-                    candidates = emptyList(),
-                    usedGeminiFallback = false,
-                    errorMessage = null,
-                    lastSavedCount = null
-                )
-            }
+        scanJob?.cancel()
+        scanStartTimeMillis = System.currentTimeMillis()
+        val streamedRawCandidates = mutableListOf<BookCandidate>()
 
-            val prefs = preferencesRepository.getPreferencesOnce()
-            val existingBooks = libraryRepository.getAllBooksOnce()
+        scanJob =
+            viewModelScope.launch {
+                internalState.update {
+                    it.copy(
+                        isScanning = true,
+                        hasCompletedScan = false,
+                        progress = null,
+                        scanSummary = null,
+                        candidates = emptyList(),
+                        usedGeminiFallback = false,
+                        errorMessage = null,
+                        lastSavedCount = null
+                    )
+                }
 
-            val outcome =
-                scanner.scanPhotos(
-                    photoUris = photos,
-                    preferences = prefs,
-                    existingBooks = existingBooks,
-                    onProgress = { progress ->
-                        internalState.update { it.copy(progress = progress) }
+                val prefs = preferencesRepository.getPreferencesOnce()
+                val existingBooks = libraryRepository.getAllBooksOnce()
+
+                try {
+                    val outcome =
+                        scanner.scanPhotos(
+                            photoUris = photos,
+                            preferences = prefs,
+                            existingBooks = existingBooks,
+                            onProgress = { progress ->
+                                internalState.update { it.copy(progress = progress) }
+                            },
+                            onCandidateFound = { candidate ->
+                                streamedRawCandidates.add(candidate)
+                                val liveMerged =
+                                    AuthorBibliographyMatcher.deduplicateAndAnnotateCandidates(
+                                        candidates = streamedRawCandidates.toList(),
+                                        existingLibraryBooks = existingBooks
+                                    )
+                                internalState.update { it.copy(candidates = liveMerged) }
+                            }
+                        )
+
+                    val elapsedMs = System.currentTimeMillis() - scanStartTimeMillis
+                    val summary =
+                        ScanProgressCalculator.buildSummary(
+                            candidates = outcome.candidates,
+                            cancelled = false,
+                            finalPercent = 100,
+                            totalPhotos = photos.size,
+                            processedPhotos = outcome.processedPhotos,
+                            durationMillis = elapsedMs,
+                            usedGemini = outcome.usedGemini,
+                            usedGeminiFallbackToOcr = outcome.usedGeminiFallbackToOcr
+                        )
+
+                    internalState.update {
+                        it.copy(
+                            isScanning = false,
+                            hasCompletedScan = true,
+                            progress = null,
+                            scanSummary = summary,
+                            candidates = outcome.candidates,
+                            usedGeminiFallback = outcome.usedGeminiFallbackToOcr,
+                            errorMessage = outcome.errorMessage
+                        )
                     }
-                )
-
-            internalState.update {
-                it.copy(
-                    isScanning = false,
-                    hasCompletedScan = true,
-                    candidates = outcome.candidates,
-                    usedGeminiFallback = outcome.usedGeminiFallbackToOcr,
-                    errorMessage = outcome.errorMessage
-                )
+                } catch (_: CancellationException) {
+                    finalizeCancelledScan(
+                        totalPhotos = photos.size,
+                        rawPartialCandidates = streamedRawCandidates.toList(),
+                        existingBooks = existingBooks
+                    )
+                }
             }
+    }
+
+    fun cancelScan() {
+        val activeJob = scanJob
+        if (activeJob == null || !internalState.value.isScanning) return
+        activeJob.cancel()
+        scanJob = null
+    }
+
+    private fun finalizeCancelledScan(
+        totalPhotos: Int,
+        rawPartialCandidates: List<BookCandidate>,
+        existingBooks: List<Book>
+    ) {
+        val snapshot = internalState.value
+        val lastProgress = snapshot.progress
+        val finalCandidates =
+            AuthorBibliographyMatcher.deduplicateAndAnnotateCandidates(
+                candidates = rawPartialCandidates,
+                existingLibraryBooks = existingBooks
+            )
+        val elapsedMs = System.currentTimeMillis() - scanStartTimeMillis
+        val usedGemini =
+            (lastProgress?.usedGemini == true) ||
+                finalCandidates.any { it.source == RecognitionSource.GEMINI_VISION }
+
+        val summary =
+            ScanProgressCalculator.buildSummary(
+                candidates = finalCandidates,
+                cancelled = true,
+                finalPercent = lastProgress?.percent ?: 0,
+                totalPhotos = totalPhotos,
+                processedPhotos = (lastProgress?.currentPhotoIndex ?: 0).coerceAtMost(totalPhotos),
+                durationMillis = elapsedMs,
+                usedGemini = usedGemini,
+                usedGeminiFallbackToOcr = snapshot.usedGeminiFallback
+            )
+
+        internalState.update {
+            it.copy(
+                isScanning = false,
+                hasCompletedScan = true,
+                progress = null,
+                scanSummary = summary,
+                candidates = finalCandidates
+            )
         }
     }
 
+    fun dismissSummary() {
+        internalState.update { it.copy(scanSummary = null) }
+    }
+
     fun toggleCandidateSelection(candidateId: String) {
+        if (internalState.value.isScanning) return
         internalState.update { current ->
             current.copy(
                 candidates =
@@ -173,6 +277,7 @@ class ScanViewModel(
     }
 
     fun selectAllNewCandidates() {
+        if (internalState.value.isScanning) return
         internalState.update { current ->
             current.copy(
                 candidates =
@@ -184,6 +289,7 @@ class ScanViewModel(
     }
 
     fun deselectAllCandidates() {
+        if (internalState.value.isScanning) return
         internalState.update { current ->
             current.copy(
                 candidates = current.candidates.map { it.copy(selected = false) }
@@ -192,6 +298,7 @@ class ScanViewModel(
     }
 
     fun updateCandidate(updated: BookCandidate) {
+        if (internalState.value.isScanning) return
         internalState.update { current ->
             current.copy(
                 candidates =
@@ -203,6 +310,7 @@ class ScanViewModel(
     }
 
     fun removeCandidate(candidateId: String) {
+        if (internalState.value.isScanning) return
         internalState.update { current ->
             current.copy(
                 candidates = current.candidates.filterNot { it.id == candidateId }
@@ -211,6 +319,7 @@ class ScanViewModel(
     }
 
     fun saveSelectedCandidates() {
+        if (internalState.value.isScanning) return
         val currentState = uiState.value
         val toSave = currentState.candidates.filter { it.selected && it.title.isNotBlank() }
         if (toSave.isEmpty()) return
@@ -251,7 +360,7 @@ class ScanViewModel(
             if (candidate != null) {
                 internalState.update { current ->
                     val merged =
-                        com.shelfie.app.domain.matching.AuthorBibliographyMatcher.deduplicateAndAnnotateCandidates(
+                        AuthorBibliographyMatcher.deduplicateAndAnnotateCandidates(
                             candidates = listOf(candidate) + current.candidates,
                             existingLibraryBooks = existingBooks
                         )
