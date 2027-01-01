@@ -217,6 +217,70 @@ class SpineCandidateExtractorTest {
     }
 
     @Test
+    fun `does not merge identical touching copies or offset similar-colored adjacent books`() {
+        val black = ColorSimilarity.rgb(24, 24, 28)
+        val peachA = ColorSimilarity.rgb(218, 168, 145)
+        val peachB = ColorSimilarity.rgb(222, 130, 105)
+
+        val blocks =
+            listOf(
+                // Two identical touching copies of the same black book
+                OcrBlock(
+                    text = "bülent akyürek / yağmur getiren fırtına",
+                    left = 100,
+                    top = 100,
+                    right = 700,
+                    bottom = 140,
+                    rotationDegrees = 270,
+                    dominantSpineRgb = black,
+                    imageWidth = 2000,
+                    imageHeight = 1500
+                ),
+                OcrBlock(
+                    text = "bülent akyürek / yağmur getiren fırtına",
+                    left = 100,
+                    top = 144,
+                    right = 700,
+                    bottom = 184,
+                    rotationDegrees = 270,
+                    dominantSpineRgb = black,
+                    imageWidth = 2000,
+                    imageHeight = 1500
+                ),
+                // Two adjacent warm-toned books whose titles sit at different X positions
+                OcrBlock(
+                    text = "DAMGALI KADIN",
+                    left = 150,
+                    top = 400,
+                    right = 450,
+                    bottom = 440,
+                    rotationDegrees = 270,
+                    dominantSpineRgb = peachA,
+                    imageWidth = 2000,
+                    imageHeight = 1500
+                ),
+                OcrBlock(
+                    text = "ÖMER HAYYAM",
+                    left = 360,
+                    top = 446,
+                    right = 680,
+                    bottom = 486,
+                    rotationDegrees = 270,
+                    dominantSpineRgb = peachB,
+                    imageWidth = 2000,
+                    imageHeight = 1500
+                )
+            )
+
+        val candidates = SpineCandidateExtractor.extractCandidates(blocks)
+
+        assertTrue(candidates.any { it.queryTitle == "DAMGALI KADIN" })
+        assertTrue(candidates.any { it.queryTitle == "ÖMER HAYYAM" })
+        val yagmur = candidates.first { it.queryTitle.contains("yağmur", ignoreCase = true) }
+        assertEquals("yağmur getiren fırtına", yagmur.queryTitle)
+    }
+
+    @Test
     fun `deduplicates identical spine text detected across multiple rotations`() {
         val blocks =
             listOf(

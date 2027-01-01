@@ -166,4 +166,54 @@ class RemoteClientsTest {
         assertEquals("test-api-key", recorded.getHeader("x-goog-api-key"))
         assertTrue(recorded.path.orEmpty().contains("gemini-2.5-flash:generateContent"))
     }
+
+    @Test
+    fun `GoodreadsCatalogClient parses Turkish books and upscales cover thumbnails`() = runTest {
+        server.enqueue(
+            MockResponse().setBody(
+                """
+                    [
+                      {
+                        "bookId": "107344844",
+                        "workId": "130405589",
+                        "bookTitleBare": "Gençlik Hazinesi",
+                        "imageUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1679340022i/107344844._SX50_.jpg",
+                        "author": {
+                          "id": 9838672,
+                          "name": "Sait Çamlıca"
+                        }
+                      },
+                      {
+                        "bookId": "999",
+                        "workId": "888",
+                        "bookTitleBare": "No Photo Book",
+                        "imageUrl": "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/nophoto/book/111x148._SX50_.png",
+                        "author": {
+                          "id": 1,
+                          "name": "Unknown Author"
+                        }
+                      }
+                    ]
+                """.trimIndent()
+            )
+        )
+
+        val client =
+            GoodreadsCatalogClient(
+                httpClient = httpClient,
+                json = json,
+                baseUrl = server.url("/").toString()
+            )
+
+        val books = client.searchBooks("gençlik hazinesi")
+        assertEquals(2, books.size)
+        assertEquals("Gençlik Hazinesi", books.first().title)
+        assertEquals("Sait Çamlıca", books.first().author)
+        assertEquals(
+            "https://i.gr-assets.com/images/S/compressed.photo.goodreads.com/books/1679340022i/107344844._SY300_.jpg",
+            books.first().coverUrl
+        )
+        assertEquals("", books[1].author)
+        assertEquals(null, books[1].coverUrl)
+    }
 }

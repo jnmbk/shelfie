@@ -13,6 +13,12 @@ class FuzzyBookMatcherTest {
 
         val partialScore = FuzzyBookMatcher.titleSimilarity("TIP KANUNU", "El-Kanun fi't-Tıb: Tıp Kanunu")
         assertTrue("Expected strong partial spine match, got $partialScore", partialScore >= 0.75f)
+
+        val splitSpaceScore = FuzzyBookMatcher.titleSimilarity("yagmur getiren fir tina", "yağmur getiren fırtına")
+        assertTrue("Expected spaceless exact match, got $splitSpaceScore", splitSpaceScore >= 0.98f)
+
+        val fusedSpaceScore = FuzzyBookMatcher.titleSimilarity("GOLGEKARDESUG", "Gölge Kardeşliği")
+        assertTrue("Expected strong fused-word match, got $fusedSpaceScore", fusedSpaceScore >= 0.75f)
     }
 
     @Test
