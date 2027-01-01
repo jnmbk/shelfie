@@ -1,7 +1,6 @@
 package com.shelfie.app.ui.library
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -48,7 +47,6 @@ import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
 import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.CameraAlt
@@ -59,7 +57,6 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.TableRows
-import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -105,7 +102,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -144,6 +140,7 @@ fun LibraryScreen(viewModel: LibraryViewModel, onBookClick: (Long) -> Unit, onNa
     var editingBookcase by remember { mutableStateOf<Bookcase?>(null) }
     var deletingBookcase by remember { mutableStateOf<Bookcase?>(null) }
     var assigningShelfTarget by remember { mutableStateOf<Pair<Bookcase, Int>?>(null) }
+    var renamingShelfTarget by remember { mutableStateOf<Pair<Bookcase, Int>?>(null) }
     var moveBooksTarget by remember { mutableStateOf<List<Long>?>(null) }
 
     fun exitCoverEditMode() {
@@ -308,27 +305,6 @@ fun LibraryScreen(viewModel: LibraryViewModel, onBookClick: (Long) -> Unit, onNa
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                     actions = {
-                        if (state.books.isNotEmpty()) {
-                            IconButton(onClick = { viewModel.onShowStatsChange(!state.showStats) }) {
-                                Icon(
-                                    imageVector = Icons.Outlined.BarChart,
-                                    contentDescription =
-                                    stringResource(
-                                        if (state.showStats) {
-                                            R.string.library_stats_hide
-                                        } else {
-                                            R.string.library_stats_show
-                                        }
-                                    ),
-                                    tint =
-                                    if (state.showStats) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    }
-                                )
-                            }
-                        }
                         Box {
                             IconButton(onClick = { showSortMenu = true }) {
                                 Icon(
@@ -444,8 +420,6 @@ fun LibraryScreen(viewModel: LibraryViewModel, onBookClick: (Long) -> Unit, onNa
                                 LibraryHeaderControls(
                                     state = state,
                                     onViewModeChange = viewModel::onViewModeChange,
-                                    onToggleFilter = viewModel::toggleFilter,
-                                    onHideStats = { viewModel.onShowStatsChange(false) },
                                     onSearchQueryChange = viewModel::onSearchQueryChange,
                                     onFilterChange = viewModel::onFilterChange,
                                     showEditHint = isCoverEditMode
@@ -511,8 +485,6 @@ fun LibraryScreen(viewModel: LibraryViewModel, onBookClick: (Long) -> Unit, onNa
                                 LibraryHeaderControls(
                                     state = state,
                                     onViewModeChange = viewModel::onViewModeChange,
-                                    onToggleFilter = viewModel::toggleFilter,
-                                    onHideStats = { viewModel.onShowStatsChange(false) },
                                     onSearchQueryChange = viewModel::onSearchQueryChange,
                                     onFilterChange = viewModel::onFilterChange,
                                     showEditHint = false
@@ -570,8 +542,6 @@ fun LibraryScreen(viewModel: LibraryViewModel, onBookClick: (Long) -> Unit, onNa
                                 LibraryHeaderControls(
                                     state = state,
                                     onViewModeChange = viewModel::onViewModeChange,
-                                    onToggleFilter = viewModel::toggleFilter,
-                                    onHideStats = { viewModel.onShowStatsChange(false) },
                                     onSearchQueryChange = viewModel::onSearchQueryChange,
                                     onFilterChange = viewModel::onFilterChange,
                                     showEditHint = false
@@ -590,6 +560,9 @@ fun LibraryScreen(viewModel: LibraryViewModel, onBookClick: (Long) -> Unit, onNa
                                     assigningShelfTarget = bookcase to shelfNum
                                 },
                                 onBookClick = onBookClick,
+                                shelfStyle = state.shelvesViewStyle,
+                                onShelfStyleChange = viewModel::onShelvesViewStyleChange,
+                                onRenameShelf = { bookcase, shelfNum -> renamingShelfTarget = bookcase to shelfNum },
                                 onAssignUnassignedBook = { book ->
                                     moveBooksTarget = listOf(book.id)
                                 }
@@ -651,6 +624,20 @@ fun LibraryScreen(viewModel: LibraryViewModel, onBookClick: (Long) -> Unit, onNa
                     )
                 )
                 editingBookcase = null
+            }
+        )
+    }
+
+    val shelfToRename = renamingShelfTarget
+    if (shelfToRename != null) {
+        val (renameCase, renameShelfNum) = shelfToRename
+        ShelfNameDialog(
+            shelfNumber = renameShelfNum,
+            initialName = state.bookcases.firstOrNull { it.id == renameCase.id }?.shelfName(renameShelfNum).orEmpty(),
+            onDismiss = { renamingShelfTarget = null },
+            onSave = { name ->
+                viewModel.renameShelf(renameCase.id, renameShelfNum, name)
+                renamingShelfTarget = null
             }
         )
     }
@@ -737,8 +724,6 @@ fun LibraryScreen(viewModel: LibraryViewModel, onBookClick: (Long) -> Unit, onNa
 private fun LibraryHeaderControls(
     state: LibraryUiState,
     onViewModeChange: (LibraryViewMode) -> Unit,
-    onToggleFilter: (LibraryFilter) -> Unit,
-    onHideStats: () -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onFilterChange: (LibraryFilter) -> Unit,
     showEditHint: Boolean
@@ -790,18 +775,6 @@ private fun LibraryHeaderControls(
             }
         }
 
-        AnimatedVisibility(visible = state.showStats) {
-            CompactStatsStrip(
-                ownedCount = state.ownedCount,
-                authorCount = state.authorCount,
-                wishlistCount = state.wishlistCount,
-                activeFilter = state.filter,
-                onToggleOwned = { onToggleFilter(LibraryFilter.OWNED) },
-                onToggleWishlist = { onToggleFilter(LibraryFilter.WISHLIST) },
-                onHide = onHideStats
-            )
-        }
-
         if (showEditHint) {
             Surface(
                 shape = RoundedCornerShape(10.dp),
@@ -847,7 +820,7 @@ private fun LibraryHeaderControls(
                 onClick = { onFilterChange(LibraryFilter.ALL) },
                 label = {
                     Text(
-                        text = stringResource(R.string.library_filter_all),
+                        text = stringResource(R.string.library_filter_all_count, state.books.size),
                         maxLines = 1,
                         softWrap = false
                     )
@@ -858,7 +831,7 @@ private fun LibraryHeaderControls(
                 onClick = { onFilterChange(LibraryFilter.OWNED) },
                 label = {
                     Text(
-                        text = stringResource(R.string.library_filter_owned),
+                        text = stringResource(R.string.library_filter_owned_count, state.ownedCount),
                         maxLines = 1,
                         softWrap = false
                     )
@@ -869,118 +842,13 @@ private fun LibraryHeaderControls(
                 onClick = { onFilterChange(LibraryFilter.WISHLIST) },
                 label = {
                     Text(
-                        text = stringResource(R.string.library_filter_wishlist),
+                        text = stringResource(R.string.library_filter_wishlist_count, state.wishlistCount),
                         maxLines = 1,
                         softWrap = false
                     )
                 }
             )
         }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun CompactStatsStrip(
-    ownedCount: Int,
-    authorCount: Int,
-    wishlistCount: Int,
-    activeFilter: LibraryFilter,
-    onToggleOwned: () -> Unit,
-    onToggleWishlist: () -> Unit,
-    onHide: () -> Unit
-) {
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            FlowRow(
-                modifier = Modifier.weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                StatPill(
-                    text = stringResource(R.string.library_stat_compact_owned, ownedCount),
-                    selected = activeFilter == LibraryFilter.OWNED,
-                    onClick = onToggleOwned,
-                    modifier = Modifier.align(Alignment.CenterVertically)
-                )
-                Text(
-                    text = "·",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.align(Alignment.CenterVertically)
-                )
-                Text(
-                    text = stringResource(R.string.library_stat_compact_authors, authorCount),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier.align(Alignment.CenterVertically)
-                )
-                Text(
-                    text = "·",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.align(Alignment.CenterVertically)
-                )
-                StatPill(
-                    text = stringResource(R.string.library_stat_compact_wishlist, wishlistCount),
-                    selected = activeFilter == LibraryFilter.WISHLIST,
-                    onClick = onToggleWishlist,
-                    modifier = Modifier.align(Alignment.CenterVertically)
-                )
-            }
-            IconButton(
-                onClick = onHide,
-                modifier = Modifier.size(30.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.VisibilityOff,
-                    contentDescription = stringResource(R.string.library_stats_hide),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun StatPill(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Surface(
-        shape = RoundedCornerShape(8.dp),
-        color =
-        if (selected) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surface.copy(alpha = 0.7f)
-        },
-        modifier = modifier.clickable(onClick = onClick)
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color =
-            if (selected) {
-                MaterialTheme.colorScheme.onPrimaryContainer
-            } else {
-                MaterialTheme.colorScheme.onSurface
-            },
-            maxLines = 1,
-            softWrap = false,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-        )
     }
 }
 

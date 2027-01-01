@@ -3,13 +3,13 @@ package com.shelfie.app.data.local
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.shelfie.app.domain.model.AppLanguage
 import com.shelfie.app.domain.model.LibraryViewMode
 import com.shelfie.app.domain.model.ScanMode
+import com.shelfie.app.domain.model.ShelfViewStyle
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -23,7 +23,7 @@ data class UserPreferences(
     val geminiModel: String = DEFAULT_GEMINI_MODEL,
     val defaultShelfLabel: String = "",
     val libraryViewMode: LibraryViewMode = LibraryViewMode.LIST,
-    val showLibraryStats: Boolean = true
+    val shelvesViewStyle: ShelfViewStyle = ShelfViewStyle.SPINE_3D
 ) {
     val hasGeminiApiKey: Boolean get() = geminiApiKey.isNotBlank()
 
@@ -51,7 +51,10 @@ class UserPreferencesRepository(private val context: Context) {
                 runCatching {
                     LibraryViewMode.valueOf(prefs[KEY_LIBRARY_VIEW_MODE] ?: LibraryViewMode.LIST.name)
                 }.getOrDefault(LibraryViewMode.LIST),
-                showLibraryStats = prefs[KEY_SHOW_LIBRARY_STATS] ?: true
+                shelvesViewStyle =
+                runCatching {
+                    ShelfViewStyle.valueOf(prefs[KEY_SHELVES_VIEW_STYLE] ?: ShelfViewStyle.SPINE_3D.name)
+                }.getOrDefault(ShelfViewStyle.SPINE_3D)
             )
         }
 
@@ -93,9 +96,9 @@ class UserPreferencesRepository(private val context: Context) {
         }
     }
 
-    suspend fun setShowLibraryStats(show: Boolean) {
+    suspend fun setShelvesViewStyle(style: ShelfViewStyle) {
         context.shelfieDataStore.edit { prefs ->
-            prefs[KEY_SHOW_LIBRARY_STATS] = show
+            prefs[KEY_SHELVES_VIEW_STYLE] = style.name
         }
     }
 
@@ -106,6 +109,6 @@ class UserPreferencesRepository(private val context: Context) {
         private val KEY_GEMINI_MODEL = stringPreferencesKey("gemini_model")
         private val KEY_DEFAULT_SHELF_LABEL = stringPreferencesKey("default_shelf_label")
         private val KEY_LIBRARY_VIEW_MODE = stringPreferencesKey("library_view_mode")
-        private val KEY_SHOW_LIBRARY_STATS = booleanPreferencesKey("show_library_stats")
+        private val KEY_SHELVES_VIEW_STYLE = stringPreferencesKey("shelves_view_style")
     }
 }

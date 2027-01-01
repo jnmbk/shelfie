@@ -13,10 +13,13 @@ import com.shelfie.app.domain.model.Bookcase
 import com.shelfie.app.domain.model.BookcaseNaming
 import com.shelfie.app.domain.model.CatalogBook
 import com.shelfie.app.domain.model.LibraryViewMode
+import com.shelfie.app.domain.model.ShelfViewStyle
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -50,13 +53,12 @@ data class LibraryUiState(
     val bookcases: List<Bookcase> = emptyList(),
     val selectedBookcaseId: Long? = null,
     val ownedCount: Int = 0,
-    val authorCount: Int = 0,
     val wishlistCount: Int = 0,
     val searchQuery: String = "",
     val filter: LibraryFilter = LibraryFilter.ALL,
     val sort: LibrarySort = LibrarySort.RECENT,
     val viewMode: LibraryViewMode = LibraryViewMode.LIST,
-    val showStats: Boolean = true,
+    val shelvesViewStyle: ShelfViewStyle = ShelfViewStyle.SPINE_3D,
     val defaultShelfLabel: String = "",
     val catalogResults: List<CatalogBook> = emptyList(),
     val isSearchingCatalog: Boolean = false,
@@ -157,12 +159,6 @@ class LibraryViewModel(
                 }
 
             val ownedBooks = allBooks.filter { it.status == BookStatus.OWNED }
-            val distinctAuthors =
-                ownedBooks
-                    .map { TextNormalizer.normalizeAuthor(it.author) }
-                    .filter { it.isNotBlank() }
-                    .toSet()
-                    .size
 
             val resolvedBookcaseId =
                 controls.selectedBookcaseId?.takeIf { id -> bookcases.any { it.id == id } }
@@ -174,13 +170,12 @@ class LibraryViewModel(
                 bookcases = bookcases,
                 selectedBookcaseId = resolvedBookcaseId,
                 ownedCount = ownedBooks.size,
-                authorCount = distinctAuthors,
                 wishlistCount = allBooks.count { it.status == BookStatus.WISHLIST },
                 searchQuery = controls.searchQuery,
                 filter = controls.filter,
                 sort = controls.sort,
                 viewMode = prefs.libraryViewMode,
-                showStats = prefs.showLibraryStats,
+                shelvesViewStyle = prefs.shelvesViewStyle,
                 defaultShelfLabel = prefs.defaultShelfLabel,
                 catalogResults = results,
                 isSearchingCatalog = searching,
@@ -191,6 +186,19 @@ class LibraryViewModel(
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = LibraryUiState()
         )
+
+    init {
+        // Lazily cache each cover's dominant color (used for 3D spines) without blocking the UI.
+        viewModelScope.launch {
+            repository
+                .observeAllBooks()
+                .map { books -> books.count { it.coverColorRgb == null && !it.coverUrl.isNullOrBlank() } }
+                .distinctUntilChanged()
+                .collect { pending ->
+                    if (pending > 0) runCatching { repository.backfillCoverColors() }
+                }
+        }
+    }
 
     fun onSearchQueryChange(query: String) {
         searchQuery.value = query
@@ -214,9 +222,15 @@ class LibraryViewModel(
         }
     }
 
-    fun onShowStatsChange(show: Boolean) {
+    fun onShelvesViewStyleChange(style: ShelfViewStyle) {
         viewModelScope.launch {
-            preferencesRepository.setShowLibraryStats(show)
+            preferencesRepository.setShelvesViewStyle(style)
+        }
+    }
+
+    fun renameShelf(bookcaseId: Long, shelfNumber: Int, name: String) {
+        viewModelScope.launch {
+            repository.renameShelf(bookcaseId, shelfNumber, name)
         }
     }
 
