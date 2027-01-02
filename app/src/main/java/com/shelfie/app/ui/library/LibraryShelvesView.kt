@@ -1,7 +1,10 @@
 package com.shelfie.app.ui.library
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Bookmark
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.TableRows
@@ -37,6 +41,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -53,12 +59,15 @@ fun LazyListScope.libraryShelvesItems(
     bookcases: List<Bookcase>,
     selectedBookcaseId: Long?,
     books: List<Book>,
+    isSelectionMode: Boolean,
+    selectedBookIds: Set<Long>,
     onSelectBookcase: (Long) -> Unit,
     onAddBookcase: () -> Unit,
     onEditBookcase: (Bookcase) -> Unit,
     onDeleteBookcase: (Bookcase) -> Unit,
     onAddBooksToShelf: (Bookcase, Int) -> Unit,
     onBookClick: (Long) -> Unit,
+    onBookLongClick: (Long) -> Unit,
     shelfStyle: ShelfViewStyle,
     onShelfStyleChange: (ShelfViewStyle) -> Unit,
     onRenameShelf: (Bookcase, Int) -> Unit,
@@ -195,9 +204,12 @@ fun LazyListScope.libraryShelvesItems(
                 shelfNumber = shelfNum,
                 books = shelfBooks,
                 shelfStyle = shelfStyle,
+                isSelectionMode = isSelectionMode,
+                selectedBookIds = selectedBookIds,
                 onRename = { onRenameShelf(activeBookcase, shelfNum) },
                 onAddBooks = { onAddBooksToShelf(activeBookcase, shelfNum) },
-                onBookClick = onBookClick
+                onBookClick = onBookClick,
+                onBookLongClick = onBookLongClick
             )
         }
     }
@@ -207,7 +219,10 @@ fun LazyListScope.libraryShelvesItems(
         item(key = "unassigned_books_section") {
             UnassignedBooksShelfCard(
                 books = unassignedBooks,
+                isSelectionMode = isSelectionMode,
+                selectedBookIds = selectedBookIds,
                 onBookClick = onBookClick,
+                onBookLongClick = onBookLongClick,
                 onQuickAssign = onAssignUnassignedBook
             )
         }
@@ -220,9 +235,12 @@ private fun ShelfRowCard(
     shelfNumber: Int,
     books: List<Book>,
     shelfStyle: ShelfViewStyle,
+    isSelectionMode: Boolean,
+    selectedBookIds: Set<Long>,
     onRename: () -> Unit,
     onAddBooks: () -> Unit,
-    onBookClick: (Long) -> Unit
+    onBookClick: (Long) -> Unit,
+    onBookLongClick: (Long) -> Unit
 ) {
     val isEmpty = books.isEmpty()
     Card(
@@ -317,7 +335,13 @@ private fun ShelfRowCard(
             }
 
             if (!isEmpty && shelfStyle == ShelfViewStyle.SPINE) {
-                SpineShelfRow(books = books, onBookClick = onBookClick)
+                SpineShelfRow(
+                    books = books,
+                    isSelectionMode = isSelectionMode,
+                    selectedBookIds = selectedBookIds,
+                    onBookClick = onBookClick,
+                    onBookLongClick = onBookLongClick
+                )
             } else if (!isEmpty) {
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -325,7 +349,10 @@ private fun ShelfRowCard(
                     items(books, key = { it.id }) { book ->
                         ShelfHorizontalBookTile(
                             book = book,
-                            onClick = { onBookClick(book.id) }
+                            isSelectionMode = isSelectionMode,
+                            isSelected = book.id in selectedBookIds,
+                            onClick = { onBookClick(book.id) },
+                            onLongClick = { onBookLongClick(book.id) }
                         )
                     }
                 }
@@ -335,7 +362,14 @@ private fun ShelfRowCard(
 }
 
 @Composable
-private fun UnassignedBooksShelfCard(books: List<Book>, onBookClick: (Long) -> Unit, onQuickAssign: (Book) -> Unit) {
+private fun UnassignedBooksShelfCard(
+    books: List<Book>,
+    isSelectionMode: Boolean,
+    selectedBookIds: Set<Long>,
+    onBookClick: (Long) -> Unit,
+    onBookLongClick: (Long) -> Unit,
+    onQuickAssign: (Book) -> Unit
+) {
     Card(
         shape = RoundedCornerShape(14.dp),
         colors =
@@ -376,19 +410,24 @@ private fun UnassignedBooksShelfCard(books: List<Book>, onBookClick: (Long) -> U
                     ) {
                         ShelfHorizontalBookTile(
                             book = book,
-                            onClick = { onBookClick(book.id) }
+                            isSelectionMode = isSelectionMode,
+                            isSelected = book.id in selectedBookIds,
+                            onClick = { onBookClick(book.id) },
+                            onLongClick = { onBookLongClick(book.id) }
                         )
-                        TextButton(
-                            onClick = { onQuickAssign(book) },
-                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
-                            modifier = Modifier.height(26.dp)
-                        ) {
-                            Text(
-                                text = stringResource(R.string.shelf_assign_short),
-                                style = MaterialTheme.typography.labelSmall,
-                                maxLines = 1,
-                                softWrap = false
-                            )
+                        if (!isSelectionMode) {
+                            TextButton(
+                                onClick = { onQuickAssign(book) },
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                                modifier = Modifier.height(26.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.shelf_assign_short),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
                         }
                     }
                 }
@@ -397,16 +436,40 @@ private fun UnassignedBooksShelfCard(books: List<Book>, onBookClick: (Long) -> U
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ShelfHorizontalBookTile(book: Book, onClick: () -> Unit) {
+private fun ShelfHorizontalBookTile(
+    book: Book,
+    isSelectionMode: Boolean,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
     Column(
         modifier =
         Modifier
             .width(72.dp)
-            .clickable(onClick = onClick),
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onLongClick()
+                }
+            ),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box {
+        Box(
+            modifier =
+            if (isSelectionMode && isSelected) {
+                Modifier.border(
+                    border = BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
+                    shape = RoundedCornerShape(8.dp)
+                )
+            } else {
+                Modifier
+            }
+        ) {
             BookCoverThumbnail(
                 title = book.title,
                 coverUrl = book.coverUrl,
@@ -414,6 +477,39 @@ private fun ShelfHorizontalBookTile(book: Book, onClick: () -> Unit) {
                 height = 106.dp,
                 cornerRadius = 8.dp
             )
+            if (isSelectionMode) {
+                Surface(
+                    shape = CircleShape,
+                    color =
+                    if (isSelected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)
+                    },
+                    border =
+                    if (isSelected) {
+                        null
+                    } else {
+                        BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline)
+                    },
+                    modifier =
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .padding(4.dp)
+                        .size(20.dp)
+                ) {
+                    if (isSelected) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Outlined.Check,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(12.dp)
+                            )
+                        }
+                    }
+                }
+            }
             if (book.status == BookStatus.WISHLIST) {
                 Surface(
                     shape = CircleShape,

@@ -40,7 +40,7 @@ sealed interface LibraryFeedbackEvent {
 
     data class AlreadyOwned(val title: String) : LibraryFeedbackEvent
 
-    data class BookDeleted(val deletedBook: Book) : LibraryFeedbackEvent
+    data class BooksDeleted(val deletedBooks: List<Book>) : LibraryFeedbackEvent
 
     data class MovedToShelf(val count: Int, val destinationLabel: String?) : LibraryFeedbackEvent
 
@@ -295,13 +295,22 @@ class LibraryViewModel(
     fun deleteBookWithUndo(book: Book) {
         viewModelScope.launch {
             repository.deleteBook(book.id)
-            feedbackEvent.value = LibraryFeedbackEvent.BookDeleted(book)
+            feedbackEvent.value = LibraryFeedbackEvent.BooksDeleted(listOf(book))
         }
     }
 
-    fun restoreDeletedBook(book: Book) {
+    fun deleteBooksWithUndo(books: List<Book>) {
+        if (books.isEmpty()) return
         viewModelScope.launch {
-            repository.restoreBook(book)
+            repository.deleteBooks(books.map { it.id })
+            feedbackEvent.value = LibraryFeedbackEvent.BooksDeleted(books)
+        }
+    }
+
+    fun restoreDeletedBooks(books: List<Book>) {
+        if (books.isEmpty()) return
+        viewModelScope.launch {
+            repository.restoreBooks(books)
         }
     }
 

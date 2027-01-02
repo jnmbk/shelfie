@@ -265,4 +265,14 @@
   <string name="shelf_preset_kids">Children &amp; Young Adult</string>
   <string name="shelf_preset_comics">Comics</string>
   <string name="shelf_preset_to_read">To Read</string>
+  <string name="library_select_mode_action">Select books</string>
+  <string name="library_select_mode_title">Select books</string>
+  <string name="library_selected_count">%1$d selected</string>
+  <string name="library_select_all">Select all</string>
+  <string name="library_deselect_all">Clear selection</string>
+  <string name="library_delete_selected">Delete selected</string>
+  <string name="library_bulk_delete_title">Delete %1$d book(s)?</string>
+  <string name="library_bulk_delete_message">Selected books will be removed from your library. You can undo right after.</string>
+  <string name="library_deleted_multiple">Removed %1$d books</string>
+  <string name="shelf_move_action">Move to shelf</string>
 </resources>

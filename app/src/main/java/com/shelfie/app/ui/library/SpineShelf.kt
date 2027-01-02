@@ -1,7 +1,10 @@
 package com.shelfie.app.ui.library
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,10 +14,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Bookmark
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -30,8 +37,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,7 +59,13 @@ private val ShelfBackPanel = Color(0xFF3B2A1E)
 
 /** Books standing tightly side-by-side on a 2D wooden shelf, showing only their spines. */
 @Composable
-fun SpineShelfRow(books: List<Book>, onBookClick: (Long) -> Unit) {
+fun SpineShelfRow(
+    books: List<Book>,
+    isSelectionMode: Boolean,
+    selectedBookIds: Set<Long>,
+    onBookClick: (Long) -> Unit,
+    onBookLongClick: (Long) -> Unit
+) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Box(
             modifier =
@@ -66,7 +81,13 @@ fun SpineShelfRow(books: List<Book>, onBookClick: (Long) -> Unit) {
                 modifier = Modifier.fillMaxWidth()
             ) {
                 items(books, key = { it.id }) { book ->
-                    SpineBookItem(book = book, onClick = { onBookClick(book.id) })
+                    SpineBookItem(
+                        book = book,
+                        isSelectionMode = isSelectionMode,
+                        isSelected = book.id in selectedBookIds,
+                        onClick = { onBookClick(book.id) },
+                        onLongClick = { onBookLongClick(book.id) }
+                    )
                 }
             }
         }
@@ -82,7 +103,13 @@ fun SpineShelfRow(books: List<Book>, onBookClick: (Long) -> Unit) {
 }
 
 @Composable
-private fun SpineBookItem(book: Book, onClick: () -> Unit) {
+private fun SpineBookItem(
+    book: Book,
+    isSelectionMode: Boolean,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
+) {
     val seed = remember(book.id, book.title) { "${book.id}:${book.title}" }
     val widthDp = remember(seed) { SpineStyle.widthDp(seed).dp }
     val heightDp = remember(seed) { SpineStyle.heightDp(seed).dp }
@@ -94,28 +121,60 @@ private fun SpineBookItem(book: Book, onClick: () -> Unit) {
         width = widthDp,
         height = heightDp,
         isWishlist = isWishlist,
-        onClick = onClick
+        isSelectionMode = isSelectionMode,
+        isSelected = isSelected,
+        onClick = onClick,
+        onLongClick = onLongClick
     )
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun BookSpine(book: Book, seed: String, width: Dp, height: Dp, isWishlist: Boolean, onClick: () -> Unit) {
+private fun BookSpine(
+    book: Book,
+    seed: String,
+    width: Dp,
+    height: Dp,
+    isWishlist: Boolean,
+    isSelectionMode: Boolean,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
+) {
     val spineRgb = remember(book.coverColorRgb, seed) { SpineStyle.spineColorRgb(book.coverColorRgb, seed) }
     val spineColor = Color(0xFF000000.toInt() or spineRgb)
     val textColor = Color(0xFF000000.toInt() or SpineStyle.contrastingTextRgb(spineRgb))
     val shape = RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp)
     val dashColor = textColor.copy(alpha = 0.8f)
     val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
+    val selectionBorderColor = MaterialTheme.colorScheme.primary
 
     Box(
         modifier =
         Modifier
             .size(width = width, height = height)
-            .alpha(if (isWishlist) 0.78f else 1f)
-            .clip(shape)
+            .alpha(
+                when {
+                    isSelectionMode && !isSelected -> 0.55f
+                    isWishlist -> 0.78f
+                    else -> 1f
+                }
+            ).clip(shape)
             .background(spineColor)
-            .clickable(onClick = onClick)
-            .drawBehind {
+            .then(
+                if (isSelectionMode && isSelected) {
+                    Modifier.border(BorderStroke(2.dp, selectionBorderColor), shape)
+                } else {
+                    Modifier
+                }
+            ).combinedClickable(
+                onClick = onClick,
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onLongClick()
+                }
+            ).drawBehind {
                 // Crisp 2D edge lines so neighboring spines of similar color stay clearly separated.
                 val edgePx = with(density) { 1.dp.toPx() }
                 drawRect(Color.White.copy(alpha = 0.14f), Offset.Zero, Size(edgePx, size.height))
@@ -146,12 +205,19 @@ private fun BookSpine(book: Book, seed: String, width: Dp, height: Dp, isWishlis
             },
         contentAlignment = Alignment.Center
     ) {
+        val topPadding = if (isSelectionMode && isSelected) {
+            18.dp
+        } else if (isWishlist) {
+            16.dp
+        } else {
+            9.dp
+        }
         Column(
             modifier =
             Modifier
                 .rotatedVertical()
                 .rotate(-90f)
-                .padding(start = 9.dp, end = if (isWishlist) 16.dp else 9.dp),
+                .padding(start = 9.dp, end = topPadding),
             horizontalAlignment = Alignment.Start,
             verticalArrangement = Arrangement.Center
         ) {
@@ -175,7 +241,22 @@ private fun BookSpine(book: Book, seed: String, width: Dp, height: Dp, isWishlis
                 )
             }
         }
-        if (isWishlist) {
+        if (isSelectionMode && isSelected) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 2.dp).size(15.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Outlined.Check,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(10.dp)
+                    )
+                }
+            }
+        } else if (isWishlist) {
             Icon(
                 imageVector = Icons.Outlined.Bookmark,
                 contentDescription = stringResource(R.string.shelf_wishlist_badge_cd),

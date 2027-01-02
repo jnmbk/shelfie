@@ -1,9 +1,13 @@
 package com.shelfie.app.ui.library
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -34,9 +38,11 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.outlined.TableRows
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -44,6 +50,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -77,8 +84,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -89,6 +98,7 @@ import com.shelfie.app.domain.model.Book
 import com.shelfie.app.domain.model.BookStatus
 import com.shelfie.app.domain.model.Bookcase
 import com.shelfie.app.domain.model.BookcaseNaming
+import com.shelfie.app.domain.model.LibrarySelection
 import com.shelfie.app.domain.model.LibraryViewMode
 import com.shelfie.app.ui.components.BookCoverThumbnail
 import com.shelfie.app.ui.components.EmptyStateView
@@ -108,6 +118,11 @@ fun LibraryScreen(viewModel: LibraryViewModel, onBookClick: (Long) -> Unit, onNa
     // Swipe-to-reveal state in List view (only one card open at a time)
     var revealedBookId by remember { mutableStateOf<Long?>(null) }
 
+    // Multi-selection state (shared across Shelves & List views)
+    var isSelectionMode by remember { mutableStateOf(false) }
+    var selectedBookIds by remember { mutableStateOf(setOf<Long>()) }
+    var showBulkDeleteConfirm by remember { mutableStateOf(false) }
+
     // Bookcase & Shelf dialogs
     var showAddBookcaseDialog by remember { mutableStateOf(false) }
     var editingBookcase by remember { mutableStateOf<Bookcase?>(null) }
@@ -116,17 +131,57 @@ fun LibraryScreen(viewModel: LibraryViewModel, onBookClick: (Long) -> Unit, onNa
     var renamingShelfTarget by remember { mutableStateOf<Pair<Bookcase, Int>?>(null) }
     var moveBooksTarget by remember { mutableStateOf<List<Long>?>(null) }
 
-    LaunchedEffect(state.viewMode) {
-        if (state.viewMode != LibraryViewMode.LIST) {
+    fun exitSelectionMode() {
+        isSelectionMode = false
+        selectedBookIds = emptySet()
+        showBulkDeleteConfirm = false
+    }
+
+    fun toggleBookSelection(bookId: Long) {
+        selectedBookIds =
+            if (bookId in selectedBookIds) {
+                selectedBookIds - bookId
+            } else {
+                selectedBookIds + bookId
+            }
+    }
+
+    fun startSelectionWith(bookId: Long) {
+        revealedBookId = null
+        isSelectionMode = true
+        selectedBookIds = selectedBookIds + bookId
+    }
+
+    val visibleSelectableIds =
+        remember(state.viewMode, state.filteredBooks, state.selectedBookcaseId) {
+            LibrarySelection.visibleSelectableBookIds(
+                viewMode = state.viewMode,
+                filteredBooks = state.filteredBooks,
+                activeBookcaseId = state.selectedBookcaseId
+            )
+        }
+    val allVisibleSelected =
+        visibleSelectableIds.isNotEmpty() && visibleSelectableIds.all { it in selectedBookIds }
+
+    LaunchedEffect(state.viewMode, isSelectionMode) {
+        if (state.viewMode != LibraryViewMode.LIST || isSelectionMode) {
             revealedBookId = null
         }
     }
 
     LaunchedEffect(state.books) {
         val validIds = state.books.map { it.id }.toSet()
+        selectedBookIds = selectedBookIds.intersect(validIds)
+        if (state.books.isEmpty() && isSelectionMode) {
+            exitSelectionMode()
+        }
         if (revealedBookId != null && revealedBookId !in validIds) {
             revealedBookId = null
         }
+    }
+
+    BackHandler(enabled = isSelectionMode) {
+        exitSelectionMode()
     }
 
     val feedbackEvent = state.feedbackEvent
@@ -144,9 +199,13 @@ fun LibraryScreen(viewModel: LibraryViewModel, onBookClick: (Long) -> Unit, onNa
                 )
                 viewModel.consumeFeedbackEvent()
             }
-            is LibraryFeedbackEvent.BookDeleted -> {
+            is LibraryFeedbackEvent.BooksDeleted -> {
                 val message =
-                    context.getString(R.string.library_deleted_single, feedbackEvent.deletedBook.title)
+                    if (feedbackEvent.deletedBooks.size == 1) {
+                        context.getString(R.string.library_deleted_single, feedbackEvent.deletedBooks.first().title)
+                    } else {
+                        context.getString(R.string.library_deleted_multiple, feedbackEvent.deletedBooks.size)
+                    }
                 val result =
                     snackbarHostState.showSnackbar(
                         message = message,
@@ -154,7 +213,7 @@ fun LibraryScreen(viewModel: LibraryViewModel, onBookClick: (Long) -> Unit, onNa
                         duration = SnackbarDuration.Long
                     )
                 if (result == SnackbarResult.ActionPerformed) {
-                    viewModel.restoreDeletedBook(feedbackEvent.deletedBook)
+                    viewModel.restoreDeletedBooks(feedbackEvent.deletedBooks)
                 }
                 viewModel.consumeFeedbackEvent()
             }
@@ -184,67 +243,163 @@ fun LibraryScreen(viewModel: LibraryViewModel, onBookClick: (Long) -> Unit, onNa
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = stringResource(R.string.library_title),
-                        style = MaterialTheme.typography.headlineSmall
-                    )
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-                actions = {
-                    Box {
-                        IconButton(onClick = { showSortMenu = true }) {
+            if (isSelectionMode) {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text =
+                            if (selectedBookIds.isNotEmpty()) {
+                                stringResource(R.string.library_selected_count, selectedBookIds.size)
+                            } else {
+                                stringResource(R.string.library_select_mode_title)
+                            },
+                            style = MaterialTheme.typography.titleLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = ::exitSelectionMode) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.Sort,
-                                contentDescription = stringResource(R.string.library_sort_label)
+                                imageVector = Icons.Outlined.Close,
+                                contentDescription = stringResource(R.string.action_cancel)
                             )
                         }
-                        DropdownMenu(
-                            expanded = showSortMenu,
-                            onDismissRequest = { showSortMenu = false }
+                    },
+                    colors =
+                    TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant
+                    ),
+                    actions = {
+                        IconButton(
+                            onClick = {
+                                selectedBookIds =
+                                    LibrarySelection.toggleSelectAll(selectedBookIds, visibleSelectableIds)
+                            },
+                            enabled = visibleSelectableIds.isNotEmpty()
                         ) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.library_sort_recent)) },
-                                onClick = {
-                                    viewModel.onSortChange(LibrarySort.RECENT)
-                                    showSortMenu = false
+                            Icon(
+                                imageVector = Icons.Outlined.SelectAll,
+                                contentDescription =
+                                stringResource(
+                                    if (allVisibleSelected) {
+                                        R.string.library_deselect_all
+                                    } else {
+                                        R.string.library_select_all
+                                    }
+                                ),
+                                tint =
+                                if (allVisibleSelected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
                                 }
                             )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.library_sort_title)) },
-                                onClick = {
-                                    viewModel.onSortChange(LibrarySort.TITLE)
-                                    showSortMenu = false
-                                }
+                        }
+                        IconButton(
+                            onClick = { moveBooksTarget = selectedBookIds.toList() },
+                            enabled = selectedBookIds.isNotEmpty()
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.TableRows,
+                                contentDescription = stringResource(R.string.shelf_move_action)
                             )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.library_sort_author)) },
-                                onClick = {
-                                    viewModel.onSortChange(LibrarySort.AUTHOR)
-                                    showSortMenu = false
+                        }
+                        IconButton(
+                            onClick = { showBulkDeleteConfirm = true },
+                            enabled = selectedBookIds.isNotEmpty()
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Delete,
+                                contentDescription = stringResource(R.string.library_delete_selected),
+                                tint =
+                                if (selectedBookIds.isNotEmpty()) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
                                 }
                             )
                         }
                     }
-                }
-            )
+                )
+            } else {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = stringResource(R.string.library_title),
+                            style = MaterialTheme.typography.headlineSmall
+                        )
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                    actions = {
+                        if (state.books.isNotEmpty()) {
+                            IconButton(
+                                onClick = {
+                                    revealedBookId = null
+                                    isSelectionMode = true
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Checklist,
+                                    contentDescription = stringResource(R.string.library_select_mode_action)
+                                )
+                            }
+                        }
+                        Box {
+                            IconButton(onClick = { showSortMenu = true }) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Outlined.Sort,
+                                    contentDescription = stringResource(R.string.library_sort_label)
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = showSortMenu,
+                                onDismissRequest = { showSortMenu = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.library_sort_recent)) },
+                                    onClick = {
+                                        viewModel.onSortChange(LibrarySort.RECENT)
+                                        showSortMenu = false
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.library_sort_title)) },
+                                    onClick = {
+                                        viewModel.onSortChange(LibrarySort.TITLE)
+                                        showSortMenu = false
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.library_sort_author)) },
+                                    onClick = {
+                                        viewModel.onSortChange(LibrarySort.AUTHOR)
+                                        showSortMenu = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                )
+            }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = {
-                    viewModel.clearCatalogResults()
-                    preselectedAddShelf = null
-                    showAddDialog = true
-                },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Add,
-                    contentDescription = stringResource(R.string.library_add_book_fab)
-                )
+            if (!isSelectionMode) {
+                FloatingActionButton(
+                    onClick = {
+                        viewModel.clearCatalogResults()
+                        preselectedAddShelf = null
+                        showAddDialog = true
+                    },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Add,
+                        contentDescription = stringResource(R.string.library_add_book_fab)
+                    )
+                }
             }
         }
     ) { innerPadding ->
@@ -312,6 +467,8 @@ fun LibraryScreen(viewModel: LibraryViewModel, onBookClick: (Long) -> Unit, onNa
                                 bookcases = state.bookcases,
                                 selectedBookcaseId = state.selectedBookcaseId,
                                 books = state.filteredBooks,
+                                isSelectionMode = isSelectionMode,
+                                selectedBookIds = selectedBookIds,
                                 onSelectBookcase = viewModel::selectBookcase,
                                 onAddBookcase = { showAddBookcaseDialog = true },
                                 onEditBookcase = { editingBookcase = it },
@@ -319,7 +476,14 @@ fun LibraryScreen(viewModel: LibraryViewModel, onBookClick: (Long) -> Unit, onNa
                                 onAddBooksToShelf = { bookcase, shelfNum ->
                                     assigningShelfTarget = bookcase to shelfNum
                                 },
-                                onBookClick = onBookClick,
+                                onBookClick = { bookId ->
+                                    if (isSelectionMode) {
+                                        toggleBookSelection(bookId)
+                                    } else {
+                                        onBookClick(bookId)
+                                    }
+                                },
+                                onBookLongClick = ::startSelectionWith,
                                 shelfStyle = state.shelvesViewStyle,
                                 onShelfStyleChange = viewModel::onShelvesViewStyleChange,
                                 onRenameShelf = { bookcase, shelfNum -> renamingShelfTarget = bookcase to shelfNum },
@@ -358,24 +522,31 @@ fun LibraryScreen(viewModel: LibraryViewModel, onBookClick: (Long) -> Unit, onNa
                                 items(state.filteredBooks, key = { it.id }) { book ->
                                     SwipeToRevealDeleteBookCard(
                                         book = book,
-                                        isRevealed = revealedBookId == book.id,
+                                        isRevealed = !isSelectionMode && revealedBookId == book.id,
+                                        isSelectionMode = isSelectionMode,
+                                        isSelected = book.id in selectedBookIds,
                                         onRevealChange = { open ->
-                                            revealedBookId =
-                                                if (open) {
-                                                    book.id
-                                                } else if (revealedBookId == book.id) {
-                                                    null
-                                                } else {
-                                                    revealedBookId
-                                                }
+                                            if (!isSelectionMode) {
+                                                revealedBookId =
+                                                    if (open) {
+                                                        book.id
+                                                    } else if (revealedBookId == book.id) {
+                                                        null
+                                                    } else {
+                                                        revealedBookId
+                                                    }
+                                            }
                                         },
                                         onClick = {
-                                            if (revealedBookId != null) {
+                                            if (isSelectionMode) {
+                                                toggleBookSelection(book.id)
+                                            } else if (revealedBookId != null) {
                                                 revealedBookId = null
                                             } else {
                                                 onBookClick(book.id)
                                             }
                                         },
+                                        onLongClick = { startSelectionWith(book.id) },
                                         onDelete = {
                                             revealedBookId = null
                                             viewModel.deleteBookWithUndo(book)
@@ -527,6 +698,39 @@ fun LibraryScreen(viewModel: LibraryViewModel, onBookClick: (Long) -> Unit, onNa
             onConfirm = { bookcase, shelfNumber ->
                 viewModel.assignBooksToShelf(moveIds, bookcase, shelfNumber)
                 moveBooksTarget = null
+                if (isSelectionMode) {
+                    exitSelectionMode()
+                }
+            }
+        )
+    }
+
+    if (showBulkDeleteConfirm && selectedBookIds.isNotEmpty()) {
+        val count = selectedBookIds.size
+        AlertDialog(
+            onDismissRequest = { showBulkDeleteConfirm = false },
+            title = { Text(stringResource(R.string.library_bulk_delete_title, count)) },
+            text = { Text(stringResource(R.string.library_bulk_delete_message)) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val toDelete = state.books.filter { it.id in selectedBookIds }
+                        viewModel.deleteBooksWithUndo(toDelete)
+                        exitSelectionMode()
+                    },
+                    colors =
+                    ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
+                ) {
+                    Text(stringResource(R.string.action_delete))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBulkDeleteConfirm = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
             }
         )
     }
@@ -648,8 +852,11 @@ private fun LibraryHeaderControls(
 private fun SwipeToRevealDeleteBookCard(
     book: Book,
     isRevealed: Boolean,
+    isSelectionMode: Boolean,
+    isSelected: Boolean,
     onRevealChange: (Boolean) -> Unit,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
     onDelete: () -> Unit
 ) {
     val actionWidthDp = 84.dp
@@ -657,14 +864,16 @@ private fun SwipeToRevealDeleteBookCard(
     var rawOffsetPx by remember(book.id) { mutableFloatStateOf(0f) }
     var isDragging by remember(book.id) { mutableStateOf(false) }
 
-    LaunchedEffect(isRevealed) {
-        if (!isDragging) {
-            rawOffsetPx = if (isRevealed) -actionWidthPx else 0f
+    LaunchedEffect(isRevealed, isSelectionMode) {
+        if (!isDragging || isSelectionMode) {
+            rawOffsetPx = if (!isSelectionMode && isRevealed) -actionWidthPx else 0f
         }
     }
 
     val animatedOffsetPx by animateFloatAsState(
-        targetValue = if (isDragging) {
+        targetValue = if (isSelectionMode) {
+            0f
+        } else if (isDragging) {
             rawOffsetPx
         } else if (isRevealed) {
             -actionWidthPx
@@ -681,40 +890,42 @@ private fun SwipeToRevealDeleteBookCard(
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
     ) {
-        // Right-side red Delete action revealed when swiping the card left
-        Box(
-            modifier =
-            Modifier
-                .matchParentSize()
-                .background(MaterialTheme.colorScheme.errorContainer),
-            contentAlignment = Alignment.CenterEnd
-        ) {
+        if (!isSelectionMode) {
+            // Right-side red Delete action revealed when swiping the card left
             Box(
                 modifier =
                 Modifier
-                    .width(actionWidthDp)
-                    .fillMaxHeight()
-                    .background(MaterialTheme.colorScheme.error)
-                    .clickable(onClick = onDelete),
-                contentAlignment = Alignment.Center
+                    .matchParentSize()
+                    .background(MaterialTheme.colorScheme.errorContainer),
+                contentAlignment = Alignment.CenterEnd
             ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                Box(
+                    modifier =
+                    Modifier
+                        .width(actionWidthDp)
+                        .fillMaxHeight()
+                        .background(MaterialTheme.colorScheme.error)
+                        .clickable(onClick = onDelete),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Delete,
-                        contentDescription = stringResource(R.string.action_delete),
-                        tint = MaterialTheme.colorScheme.onError,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Text(
-                        text = stringResource(R.string.action_delete),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onError,
-                        maxLines = 1,
-                        softWrap = false
-                    )
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Delete,
+                            contentDescription = stringResource(R.string.action_delete),
+                            tint = MaterialTheme.colorScheme.onError,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.action_delete),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onError,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
             }
         }
@@ -725,6 +936,7 @@ private fun SwipeToRevealDeleteBookCard(
                 .fillMaxWidth()
                 .offset { IntOffset(animatedOffsetPx.roundToInt(), 0) }
                 .draggable(
+                    enabled = !isSelectionMode,
                     orientation = Orientation.Horizontal,
                     state =
                     rememberDraggableState { delta ->
@@ -744,24 +956,51 @@ private fun SwipeToRevealDeleteBookCard(
         ) {
             LibraryBookCard(
                 book = book,
-                onClick = onClick
+                isSelectionMode = isSelectionMode,
+                isSelected = isSelected,
+                onClick = onClick,
+                onLongClick = onLongClick
             )
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
-private fun LibraryBookCard(book: Book, onClick: () -> Unit) {
+private fun LibraryBookCard(
+    book: Book,
+    isSelectionMode: Boolean,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
     Card(
         modifier =
         Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onLongClick()
+                }
+            ),
         shape = RoundedCornerShape(16.dp),
+        border =
+        if (isSelectionMode && isSelected) {
+            BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+        } else {
+            null
+        },
         colors =
         CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            containerColor =
+            if (isSelectionMode && isSelected) {
+                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerLow
+            }
         )
     ) {
         Row(
@@ -771,6 +1010,13 @@ private fun LibraryBookCard(book: Book, onClick: () -> Unit) {
                 .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            if (isSelectionMode) {
+                Checkbox(
+                    checked = isSelected,
+                    onCheckedChange = { onClick() },
+                    modifier = Modifier.padding(end = 6.dp)
+                )
+            }
             BookCoverThumbnail(
                 title = book.title,
                 coverUrl = book.coverUrl,

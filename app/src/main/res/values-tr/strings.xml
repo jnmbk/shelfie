@@ -265,4 +265,14 @@
   <string name="shelf_preset_kids">Çocuk &amp; Gençlik</string>
   <string name="shelf_preset_comics">Çizgi Roman</string>
   <string name="shelf_preset_to_read">Okunacaklar</string>
+  <string name="library_select_mode_action">Kitap seç</string>
+  <string name="library_select_mode_title">Kitap seç</string>
+  <string name="library_selected_count">%1$d seçildi</string>
+  <string name="library_select_all">Tümünü seç</string>
+  <string name="library_deselect_all">Seçimi temizle</string>
+  <string name="library_delete_selected">Seçilenleri sil</string>
+  <string name="library_bulk_delete_title">%1$d kitap silinsin mi?</string>
+  <string name="library_bulk_delete_message">Seçilen kitaplar kütüphanenden kaldırılacak. Hemen ardından Geri Al ile geri yükleyebilirsin.</string>
+  <string name="library_deleted_multiple">%1$d kitap silindi</string>
+  <string name="shelf_move_action">Rafa taşı</string>
 </resources>
