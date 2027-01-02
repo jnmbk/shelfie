@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/jnmbk/shelfie/compare/v0.1.9...v0.2.0) (2027-01-02)
+
+
+### Features
+
+* **library:** add bulk book selection, delete with confirmation/undo and move to shelf ([c62c6cc](https://github.com/jnmbk/shelfie/commit/c62c6cc7855e981087cea45cb1f8d96e4b0b5574))
+
 ## [0.1.9](https://github.com/jnmbk/shelfie/compare/v0.1.8...v0.1.9) (2027-01-02)
 
 
