@@ -17,28 +17,17 @@
   <string name="action_refresh">Refresh</string>
   <string name="action_back">Back</string>
   <string name="action_clear">Clear</string>
-  <string name="action_search">Search</string>
   <string name="action_remove">Remove</string>
   <string name="action_undo">Undo</string>
-  <string name="action_done">Done</string>
 
   <!-- Library Screen -->
   <string name="library_title">My Library</string>
   <string name="library_search_placeholder">Search title, author, shelf, ISBN…</string>
-  <string name="library_stat_owned">Books Owned</string>
-  <string name="library_stat_authors">Authors</string>
-  <string name="library_stat_wishlist">Wishlist</string>
   <string name="library_view_list">List</string>
-  <string name="library_view_covers">Covers</string>
   <string name="library_view_shelves">Shelves</string>
-  <string name="library_edit_mode_title">Edit Books</string>
-  <string name="library_edit_selected_count">%1$d selected</string>
-  <string name="library_delete_selected">Delete selected</string>
-  <string name="library_cover_edit_hint">Tap × to delete a book, or select multiple covers to delete or move to a shelf.</string>
   <string name="library_duplicate_wishlist_message">\"%1$s\" is already in your wishlist.</string>
   <string name="library_duplicate_owned_message">\"%1$s\" is already in your library.</string>
   <string name="library_deleted_single">Removed \"%1$s\"</string>
-  <string name="library_deleted_multiple">Removed %1$d books</string>
   <string name="library_filter_all">All</string>
   <string name="library_filter_owned">Owned</string>
   <string name="library_filter_wishlist">Wishlist</string>
@@ -59,9 +48,7 @@
   <string name="shelf_picker_title">Bookcase &amp; Shelf</string>
   <string name="shelf_unassigned_short">Unassigned</string>
   <string name="shelf_picker_number_hint">Shelf number (1 = bottom shelf)</string>
-  <string name="shelf_number_chip">Shelf %1$d</string>
   <string name="shelf_change_action">Change</string>
-  <string name="shelf_move_action">Move to shelf</string>
   <string name="shelf_move_dialog_title">Move %1$d book(s) to shelf</string>
   <string name="shelf_move_confirm">Apply</string>
   <string name="shelf_moved_message">Moved %1$d book(s) to %2$s</string>
@@ -72,9 +59,7 @@
   <string name="shelf_assign_empty">No other books available to assign.</string>
   <string name="shelf_assign_confirm">Assign (%1$d)</string>
   <string name="shelf_assign_short">Assign</string>
-  <string name="shelf_row_label">Shelf %1$d</string>
   <string name="shelf_row_empty">Empty shelf</string>
-  <string name="shelf_row_book_count">%1$d book(s)</string>
   <string name="shelf_add_books_cd">Add books to %1$s shelf %2$d</string>
   <string name="shelf_unassigned_section_title">Unassigned Books (%1$d)</string>
   <string name="shelf_unassigned_section_hint">Assign these books to a bookcase and shelf.</string>
@@ -111,7 +96,6 @@
   <string name="book_form_status_label">Status</string>
   <string name="book_status_owned">In My Library</string>
   <string name="book_status_wishlist">Wishlist</string>
-  <string name="book_added_message">Book added to your library</string>
 
   <!-- Book Detail Screen -->
   <string name="book_detail_title">Book Details</string>

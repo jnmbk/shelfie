@@ -19,9 +19,8 @@ enum class ShelfViewStyle {
 }
 
 enum class LibraryViewMode {
-    LIST,
-    COVER_GRID,
-    SHELVES
+    SHELVES,
+    LIST
 }
 
 data class Book(

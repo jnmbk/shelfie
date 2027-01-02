@@ -1,19 +1,9 @@
 package com.shelfie.app.ui.library
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -25,7 +15,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,26 +24,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
 import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.automirrored.outlined.ViewList
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.CameraAlt
-import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.TableRows
 import androidx.compose.material3.AlertDialog
@@ -96,11 +77,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -112,7 +90,6 @@ import com.shelfie.app.domain.model.BookStatus
 import com.shelfie.app.domain.model.Bookcase
 import com.shelfie.app.domain.model.BookcaseNaming
 import com.shelfie.app.domain.model.LibraryViewMode
-import com.shelfie.app.ui.components.BookCoverFill
 import com.shelfie.app.ui.components.BookCoverThumbnail
 import com.shelfie.app.ui.components.EmptyStateView
 import kotlin.math.roundToInt
@@ -131,10 +108,6 @@ fun LibraryScreen(viewModel: LibraryViewModel, onBookClick: (Long) -> Unit, onNa
     // Swipe-to-reveal state in List view (only one card open at a time)
     var revealedBookId by remember { mutableStateOf<Long?>(null) }
 
-    // Android launcher-style edit mode state in Cover Grid view
-    var isCoverEditMode by remember { mutableStateOf(false) }
-    var selectedBookIds by remember { mutableStateOf(setOf<Long>()) }
-
     // Bookcase & Shelf dialogs
     var showAddBookcaseDialog by remember { mutableStateOf(false) }
     var editingBookcase by remember { mutableStateOf<Bookcase?>(null) }
@@ -143,15 +116,7 @@ fun LibraryScreen(viewModel: LibraryViewModel, onBookClick: (Long) -> Unit, onNa
     var renamingShelfTarget by remember { mutableStateOf<Pair<Bookcase, Int>?>(null) }
     var moveBooksTarget by remember { mutableStateOf<List<Long>?>(null) }
 
-    fun exitCoverEditMode() {
-        isCoverEditMode = false
-        selectedBookIds = emptySet()
-    }
-
     LaunchedEffect(state.viewMode) {
-        if (state.viewMode != LibraryViewMode.COVER_GRID && isCoverEditMode) {
-            exitCoverEditMode()
-        }
         if (state.viewMode != LibraryViewMode.LIST) {
             revealedBookId = null
         }
@@ -159,14 +124,9 @@ fun LibraryScreen(viewModel: LibraryViewModel, onBookClick: (Long) -> Unit, onNa
 
     LaunchedEffect(state.books) {
         val validIds = state.books.map { it.id }.toSet()
-        selectedBookIds = selectedBookIds.intersect(validIds)
         if (revealedBookId != null && revealedBookId !in validIds) {
             revealedBookId = null
         }
-    }
-
-    BackHandler(enabled = isCoverEditMode) {
-        exitCoverEditMode()
     }
 
     val feedbackEvent = state.feedbackEvent
@@ -184,13 +144,9 @@ fun LibraryScreen(viewModel: LibraryViewModel, onBookClick: (Long) -> Unit, onNa
                 )
                 viewModel.consumeFeedbackEvent()
             }
-            is LibraryFeedbackEvent.BooksDeleted -> {
+            is LibraryFeedbackEvent.BookDeleted -> {
                 val message =
-                    if (feedbackEvent.deletedBooks.size == 1) {
-                        context.getString(R.string.library_deleted_single, feedbackEvent.deletedBooks.first().title)
-                    } else {
-                        context.getString(R.string.library_deleted_multiple, feedbackEvent.deletedBooks.size)
-                    }
+                    context.getString(R.string.library_deleted_single, feedbackEvent.deletedBook.title)
                 val result =
                     snackbarHostState.showSnackbar(
                         message = message,
@@ -198,7 +154,7 @@ fun LibraryScreen(viewModel: LibraryViewModel, onBookClick: (Long) -> Unit, onNa
                         duration = SnackbarDuration.Long
                     )
                 if (result == SnackbarResult.ActionPerformed) {
-                    viewModel.restoreDeletedBooks(feedbackEvent.deletedBooks)
+                    viewModel.restoreDeletedBook(feedbackEvent.deletedBook)
                 }
                 viewModel.consumeFeedbackEvent()
             }
@@ -226,140 +182,69 @@ fun LibraryScreen(viewModel: LibraryViewModel, onBookClick: (Long) -> Unit, onNa
         }
     }
 
-    val bookcaseCodeById = remember(state.bookcases) { state.bookcases.associate { it.id to it.code } }
-
     Scaffold(
         topBar = {
-            if (isCoverEditMode) {
-                TopAppBar(
-                    title = {
-                        Text(
-                            text =
-                            if (selectedBookIds.isNotEmpty()) {
-                                stringResource(R.string.library_edit_selected_count, selectedBookIds.size)
-                            } else {
-                                stringResource(R.string.library_edit_mode_title)
-                            },
-                            style = MaterialTheme.typography.titleLarge,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = ::exitCoverEditMode) {
+            TopAppBar(
+                title = {
+                    Text(
+                        text = stringResource(R.string.library_title),
+                        style = MaterialTheme.typography.headlineSmall
+                    )
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                actions = {
+                    Box {
+                        IconButton(onClick = { showSortMenu = true }) {
                             Icon(
-                                imageVector = Icons.Outlined.Close,
-                                contentDescription = stringResource(R.string.action_done)
+                                imageVector = Icons.AutoMirrored.Outlined.Sort,
+                                contentDescription = stringResource(R.string.library_sort_label)
                             )
                         }
-                    },
-                    colors =
-                    TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant
-                    ),
-                    actions = {
-                        IconButton(
-                            onClick = { moveBooksTarget = selectedBookIds.toList() },
-                            enabled = selectedBookIds.isNotEmpty()
+                        DropdownMenu(
+                            expanded = showSortMenu,
+                            onDismissRequest = { showSortMenu = false }
                         ) {
-                            Icon(
-                                imageVector = Icons.Outlined.TableRows,
-                                contentDescription = stringResource(R.string.shelf_move_action)
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.library_sort_recent)) },
+                                onClick = {
+                                    viewModel.onSortChange(LibrarySort.RECENT)
+                                    showSortMenu = false
+                                }
                             )
-                        }
-                        IconButton(
-                            onClick = {
-                                val toDelete = state.books.filter { it.id in selectedBookIds }
-                                viewModel.deleteBooksWithUndo(toDelete)
-                                exitCoverEditMode()
-                            },
-                            enabled = selectedBookIds.isNotEmpty()
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Delete,
-                                contentDescription = stringResource(R.string.library_delete_selected),
-                                tint =
-                                if (selectedBookIds.isNotEmpty()) {
-                                    MaterialTheme.colorScheme.error
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.library_sort_title)) },
+                                onClick = {
+                                    viewModel.onSortChange(LibrarySort.TITLE)
+                                    showSortMenu = false
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.library_sort_author)) },
+                                onClick = {
+                                    viewModel.onSortChange(LibrarySort.AUTHOR)
+                                    showSortMenu = false
                                 }
                             )
                         }
-                        TextButton(onClick = ::exitCoverEditMode) {
-                            Text(
-                                text = stringResource(R.string.action_done),
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
                     }
-                )
-            } else {
-                TopAppBar(
-                    title = {
-                        Text(
-                            text = stringResource(R.string.library_title),
-                            style = MaterialTheme.typography.headlineSmall
-                        )
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-                    actions = {
-                        Box {
-                            IconButton(onClick = { showSortMenu = true }) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Outlined.Sort,
-                                    contentDescription = stringResource(R.string.library_sort_label)
-                                )
-                            }
-                            DropdownMenu(
-                                expanded = showSortMenu,
-                                onDismissRequest = { showSortMenu = false }
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.library_sort_recent)) },
-                                    onClick = {
-                                        viewModel.onSortChange(LibrarySort.RECENT)
-                                        showSortMenu = false
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.library_sort_title)) },
-                                    onClick = {
-                                        viewModel.onSortChange(LibrarySort.TITLE)
-                                        showSortMenu = false
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.library_sort_author)) },
-                                    onClick = {
-                                        viewModel.onSortChange(LibrarySort.AUTHOR)
-                                        showSortMenu = false
-                                    }
-                                )
-                            }
-                        }
-                    }
-                )
-            }
+                }
+            )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
-            if (!isCoverEditMode) {
-                FloatingActionButton(
-                    onClick = {
-                        viewModel.clearCatalogResults()
-                        preselectedAddShelf = null
-                        showAddDialog = true
-                    },
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Add,
-                        contentDescription = stringResource(R.string.library_add_book_fab)
-                    )
-                }
+            FloatingActionButton(
+                onClick = {
+                    viewModel.clearCatalogResults()
+                    preselectedAddShelf = null
+                    showAddDialog = true
+                },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Add,
+                    contentDescription = stringResource(R.string.library_add_book_fab)
+                )
             }
         }
     ) { innerPadding ->
@@ -408,70 +293,40 @@ fun LibraryScreen(viewModel: LibraryViewModel, onBookClick: (Long) -> Unit, onNa
                 }
             } else {
                 when (state.viewMode) {
-                    LibraryViewMode.COVER_GRID -> {
-                        LazyVerticalGrid(
-                            columns = GridCells.Fixed(3),
+                    LibraryViewMode.SHELVES -> {
+                        LazyColumn(
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 92.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            item(span = { GridItemSpan(maxLineSpan) }, key = "header_controls") {
+                            item(key = "header_controls") {
                                 LibraryHeaderControls(
                                     state = state,
                                     onViewModeChange = viewModel::onViewModeChange,
                                     onSearchQueryChange = viewModel::onSearchQueryChange,
-                                    onFilterChange = viewModel::onFilterChange,
-                                    showEditHint = isCoverEditMode
+                                    onFilterChange = viewModel::onFilterChange
                                 )
                             }
 
-                            if (state.filteredBooks.isEmpty()) {
-                                item(span = { GridItemSpan(maxLineSpan) }, key = "empty_filter") {
-                                    Text(
-                                        text = stringResource(R.string.library_no_search_results),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(vertical = 32.dp)
-                                    )
+                            libraryShelvesItems(
+                                bookcases = state.bookcases,
+                                selectedBookcaseId = state.selectedBookcaseId,
+                                books = state.filteredBooks,
+                                onSelectBookcase = viewModel::selectBookcase,
+                                onAddBookcase = { showAddBookcaseDialog = true },
+                                onEditBookcase = { editingBookcase = it },
+                                onDeleteBookcase = { deletingBookcase = it },
+                                onAddBooksToShelf = { bookcase, shelfNum ->
+                                    assigningShelfTarget = bookcase to shelfNum
+                                },
+                                onBookClick = onBookClick,
+                                shelfStyle = state.shelvesViewStyle,
+                                onShelfStyleChange = viewModel::onShelvesViewStyleChange,
+                                onRenameShelf = { bookcase, shelfNum -> renamingShelfTarget = bookcase to shelfNum },
+                                onAssignUnassignedBook = { book ->
+                                    moveBooksTarget = listOf(book.id)
                                 }
-                            } else {
-                                items(state.filteredBooks, key = { it.id }) { book ->
-                                    val shelfTag =
-                                        if (book.bookcaseId != null && book.shelfNumber != null) {
-                                            val code = bookcaseCodeById[book.bookcaseId]
-                                            if (code != null) "$code·${book.shelfNumber}" else null
-                                        } else {
-                                            null
-                                        }
-                                    CoverGridBookTile(
-                                        book = book,
-                                        shelfTag = shelfTag,
-                                        isEditMode = isCoverEditMode,
-                                        isSelected = book.id in selectedBookIds,
-                                        onClick = {
-                                            if (isCoverEditMode) {
-                                                selectedBookIds =
-                                                    if (book.id in selectedBookIds) {
-                                                        selectedBookIds - book.id
-                                                    } else {
-                                                        selectedBookIds + book.id
-                                                    }
-                                            } else {
-                                                onBookClick(book.id)
-                                            }
-                                        },
-                                        onLongClick = {
-                                            isCoverEditMode = true
-                                            selectedBookIds = selectedBookIds + book.id
-                                        },
-                                        onQuickDelete = {
-                                            selectedBookIds = selectedBookIds - book.id
-                                            viewModel.deleteBookWithUndo(book)
-                                        }
-                                    )
-                                }
-                            }
+                            )
                         }
                     }
 
@@ -486,8 +341,7 @@ fun LibraryScreen(viewModel: LibraryViewModel, onBookClick: (Long) -> Unit, onNa
                                     state = state,
                                     onViewModeChange = viewModel::onViewModeChange,
                                     onSearchQueryChange = viewModel::onSearchQueryChange,
-                                    onFilterChange = viewModel::onFilterChange,
-                                    showEditHint = false
+                                    onFilterChange = viewModel::onFilterChange
                                 )
                             }
 
@@ -529,44 +383,6 @@ fun LibraryScreen(viewModel: LibraryViewModel, onBookClick: (Long) -> Unit, onNa
                                     )
                                 }
                             }
-                        }
-                    }
-
-                    LibraryViewMode.SHELVES -> {
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 92.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            item(key = "header_controls") {
-                                LibraryHeaderControls(
-                                    state = state,
-                                    onViewModeChange = viewModel::onViewModeChange,
-                                    onSearchQueryChange = viewModel::onSearchQueryChange,
-                                    onFilterChange = viewModel::onFilterChange,
-                                    showEditHint = false
-                                )
-                            }
-
-                            libraryShelvesItems(
-                                bookcases = state.bookcases,
-                                selectedBookcaseId = state.selectedBookcaseId,
-                                books = state.filteredBooks,
-                                onSelectBookcase = viewModel::selectBookcase,
-                                onAddBookcase = { showAddBookcaseDialog = true },
-                                onEditBookcase = { editingBookcase = it },
-                                onDeleteBookcase = { deletingBookcase = it },
-                                onAddBooksToShelf = { bookcase, shelfNum ->
-                                    assigningShelfTarget = bookcase to shelfNum
-                                },
-                                onBookClick = onBookClick,
-                                shelfStyle = state.shelvesViewStyle,
-                                onShelfStyleChange = viewModel::onShelvesViewStyleChange,
-                                onRenameShelf = { bookcase, shelfNum -> renamingShelfTarget = bookcase to shelfNum },
-                                onAssignUnassignedBook = { book ->
-                                    moveBooksTarget = listOf(book.id)
-                                }
-                            )
                         }
                     }
                 }
@@ -711,9 +527,6 @@ fun LibraryScreen(viewModel: LibraryViewModel, onBookClick: (Long) -> Unit, onNa
             onConfirm = { bookcase, shelfNumber ->
                 viewModel.assignBooksToShelf(moveIds, bookcase, shelfNumber)
                 moveBooksTarget = null
-                if (isCoverEditMode) {
-                    exitCoverEditMode()
-                }
             }
         )
     }
@@ -725,8 +538,7 @@ private fun LibraryHeaderControls(
     state: LibraryUiState,
     onViewModeChange: (LibraryViewMode) -> Unit,
     onSearchQueryChange: (String) -> Unit,
-    onFilterChange: (LibraryFilter) -> Unit,
-    showEditHint: Boolean
+    onFilterChange: (LibraryFilter) -> Unit
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -736,19 +548,14 @@ private fun LibraryHeaderControls(
             val modes =
                 listOf(
                     Triple(
-                        LibraryViewMode.LIST,
-                        R.string.library_view_list,
-                        Icons.AutoMirrored.Outlined.ViewList
-                    ),
-                    Triple(
-                        LibraryViewMode.COVER_GRID,
-                        R.string.library_view_covers,
-                        Icons.Outlined.GridView
-                    ),
-                    Triple(
                         LibraryViewMode.SHELVES,
                         R.string.library_view_shelves,
                         Icons.Outlined.TableRows
+                    ),
+                    Triple(
+                        LibraryViewMode.LIST,
+                        R.string.library_view_list,
+                        Icons.AutoMirrored.Outlined.ViewList
                     )
                 )
             modes.forEachIndexed { index, (mode, labelRes, icon) ->
@@ -772,21 +579,6 @@ private fun LibraryHeaderControls(
                         style = MaterialTheme.typography.labelMedium
                     )
                 }
-            }
-        }
-
-        if (showEditHint) {
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = stringResource(R.string.library_cover_edit_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                )
             }
         }
 
@@ -955,186 +747,6 @@ private fun SwipeToRevealDeleteBookCard(
                 onClick = onClick
             )
         }
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun CoverGridBookTile(
-    book: Book,
-    shelfTag: String?,
-    isEditMode: Boolean,
-    isSelected: Boolean,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
-    onQuickDelete: () -> Unit
-) {
-    val haptic = LocalHapticFeedback.current
-    val jiggleAngle =
-        if (isEditMode) {
-            val infiniteTransition = rememberInfiniteTransition(label = "coverEditJiggle")
-            val direction = if (book.id % 2L == 0L) 1f else -1f
-            val angle by infiniteTransition.animateFloat(
-                initialValue = -1.1f * direction,
-                targetValue = 1.1f * direction,
-                animationSpec =
-                infiniteRepeatable(
-                    animation = tween(durationMillis = 150, easing = LinearEasing),
-                    repeatMode = RepeatMode.Reverse
-                ),
-                label = "coverEditAngle"
-            )
-            angle
-        } else {
-            0f
-        }
-
-    Column(
-        modifier =
-        Modifier
-            .fillMaxWidth()
-            .graphicsLayer { rotationZ = jiggleAngle }
-            .combinedClickable(
-                onClick = onClick,
-                onLongClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onLongClick()
-                }
-            ),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Box(
-            modifier =
-            Modifier
-                .fillMaxWidth()
-                .aspectRatio(0.67f)
-                .then(
-                    if (isEditMode && isSelected) {
-                        Modifier.border(
-                            border = BorderStroke(2.5.dp, MaterialTheme.colorScheme.primary),
-                            shape = RoundedCornerShape(10.dp)
-                        )
-                    } else {
-                        Modifier
-                    }
-                )
-        ) {
-            BookCoverFill(
-                title = book.title,
-                coverUrl = book.coverUrl,
-                modifier = Modifier.fillMaxSize(),
-                cornerRadius = 10.dp
-            )
-
-            // Wishlist badge (bottom-end) so wishlist books are always immediately recognizable
-            if (book.status == BookStatus.WISHLIST) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.tertiaryContainer,
-                    modifier =
-                    Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(5.dp)
-                        .size(22.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Outlined.Bookmark,
-                            contentDescription = stringResource(R.string.library_filter_wishlist),
-                            tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                            modifier = Modifier.size(13.dp)
-                        )
-                    }
-                }
-            }
-
-            // Subtle shelf pill (bottom-start) when assigned to a shelf
-            if (!shelfTag.isNullOrBlank()) {
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.68f),
-                    modifier =
-                    Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(5.dp)
-                ) {
-                    Text(
-                        text = shelfTag,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                    )
-                }
-            }
-
-            if (isEditMode) {
-                // Top-start multi-select badge
-                Surface(
-                    shape = CircleShape,
-                    color =
-                    if (isSelected) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)
-                    },
-                    border =
-                    if (isSelected) {
-                        null
-                    } else {
-                        BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline)
-                    },
-                    modifier =
-                    Modifier
-                        .align(Alignment.TopStart)
-                        .padding(5.dp)
-                        .size(22.dp)
-                ) {
-                    if (isSelected) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Outlined.Check,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(14.dp)
-                            )
-                        }
-                    }
-                }
-
-                // Top-end Android launcher-style instant delete badge
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier =
-                    Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(5.dp)
-                        .size(24.dp)
-                        .clickable(onClick = onQuickDelete)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Outlined.Close,
-                            contentDescription = stringResource(R.string.action_delete),
-                            tint = MaterialTheme.colorScheme.onError,
-                            modifier = Modifier.size(15.dp)
-                        )
-                    }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = book.title,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth()
-        )
     }
 }
 

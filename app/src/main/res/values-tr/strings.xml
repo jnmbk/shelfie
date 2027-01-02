@@ -17,28 +17,17 @@
   <string name="action_refresh">Yenile</string>
   <string name="action_back">Geri</string>
   <string name="action_clear">Temizle</string>
-  <string name="action_search">Ara</string>
   <string name="action_remove">Kaldır</string>
   <string name="action_undo">Geri Al</string>
-  <string name="action_done">Bitti</string>
 
   <!-- Kütüphane Ekranı -->
   <string name="library_title">Kütüphanem</string>
   <string name="library_search_placeholder">Kitap, yazar, raf veya ISBN ara…</string>
-  <string name="library_stat_owned">Bende Olan</string>
-  <string name="library_stat_authors">Yazar</string>
-  <string name="library_stat_wishlist">İstek Listesi</string>
   <string name="library_view_list">Liste</string>
-  <string name="library_view_covers">Kapak</string>
   <string name="library_view_shelves">Raflar</string>
-  <string name="library_edit_mode_title">Düzenleme Modu</string>
-  <string name="library_edit_selected_count">%1$d seçildi</string>
-  <string name="library_delete_selected">Seçilenleri sil</string>
-  <string name="library_cover_edit_hint">Tek kitap silmek için × işaretine dokun; toplu silmek veya rafa taşımak için kapakları seç.</string>
   <string name="library_duplicate_wishlist_message">\"%1$s\" zaten istek listende.</string>
   <string name="library_duplicate_owned_message">\"%1$s\" zaten kütüphanende.</string>
   <string name="library_deleted_single">\"%1$s\" silindi</string>
-  <string name="library_deleted_multiple">%1$d kitap silindi</string>
   <string name="library_filter_all">Tümü</string>
   <string name="library_filter_owned">Bende Olanlar</string>
   <string name="library_filter_wishlist">İstek Listesi</string>
@@ -59,9 +48,7 @@
   <string name="shelf_picker_title">Kitaplık ve Raf</string>
   <string name="shelf_unassigned_short">Atanmamış</string>
   <string name="shelf_picker_number_hint">Raf numarası (1 = en alt raf)</string>
-  <string name="shelf_number_chip">Raf %1$d</string>
   <string name="shelf_change_action">Değiştir</string>
-  <string name="shelf_move_action">Rafa taşı</string>
   <string name="shelf_move_dialog_title">%1$d kitabı rafa taşı</string>
   <string name="shelf_move_confirm">Uygula</string>
   <string name="shelf_moved_message">%1$d kitap %2$s konumuna taşındı</string>
@@ -72,9 +59,7 @@
   <string name="shelf_assign_empty">Bu rafa atanabilecek başka kitap yok.</string>
   <string name="shelf_assign_confirm">Ata (%1$d)</string>
   <string name="shelf_assign_short">Rafa Ata</string>
-  <string name="shelf_row_label">Raf %1$d</string>
   <string name="shelf_row_empty">Boş raf</string>
-  <string name="shelf_row_book_count">%1$d kitap</string>
   <string name="shelf_add_books_cd">%1$s raf %2$d için kitap ekle</string>
   <string name="shelf_unassigned_section_title">Rafa Atanmamış Kitaplar (%1$d)</string>
   <string name="shelf_unassigned_section_hint">Bu kitapları bir kitaplığın rafına atayabilirsin.</string>
@@ -111,7 +96,6 @@
   <string name="book_form_status_label">Durum</string>
   <string name="book_status_owned">Kütüphanemde</string>
   <string name="book_status_wishlist">İstek Listesinde</string>
-  <string name="book_added_message">Kitap kütüphanene eklendi</string>
 
   <!-- Kitap Detay Ekranı -->
   <string name="book_detail_title">Kitap Detayı</string>

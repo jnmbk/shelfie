@@ -40,7 +40,7 @@ sealed interface LibraryFeedbackEvent {
 
     data class AlreadyOwned(val title: String) : LibraryFeedbackEvent
 
-    data class BooksDeleted(val deletedBooks: List<Book>) : LibraryFeedbackEvent
+    data class BookDeleted(val deletedBook: Book) : LibraryFeedbackEvent
 
     data class MovedToShelf(val count: Int, val destinationLabel: String?) : LibraryFeedbackEvent
 
@@ -57,7 +57,7 @@ data class LibraryUiState(
     val searchQuery: String = "",
     val filter: LibraryFilter = LibraryFilter.ALL,
     val sort: LibrarySort = LibrarySort.RECENT,
-    val viewMode: LibraryViewMode = LibraryViewMode.LIST,
+    val viewMode: LibraryViewMode = LibraryViewMode.SHELVES,
     val shelvesViewStyle: ShelfViewStyle = ShelfViewStyle.SPINE,
     val defaultShelfLabel: String = "",
     val catalogResults: List<CatalogBook> = emptyList(),
@@ -69,6 +69,7 @@ private data class LibraryControlState(
     val searchQuery: String,
     val filter: LibraryFilter,
     val sort: LibrarySort,
+    val viewMode: LibraryViewMode,
     val selectedBookcaseId: Long?,
     val feedbackEvent: LibraryFeedbackEvent?
 )
@@ -80,6 +81,7 @@ class LibraryViewModel(
     private val searchQuery = MutableStateFlow("")
     private val filter = MutableStateFlow(LibraryFilter.ALL)
     private val sort = MutableStateFlow(LibrarySort.RECENT)
+    private val viewMode = MutableStateFlow(LibraryViewMode.SHELVES)
     private val selectedBookcaseId = MutableStateFlow<Long?>(null)
     private val catalogResults = MutableStateFlow<List<CatalogBook>>(emptyList())
     private val isSearchingCatalog = MutableStateFlow(false)
@@ -92,18 +94,23 @@ class LibraryViewModel(
         }
     }
 
+    private val queryFilterSortFlow =
+        combine(searchQuery, filter, sort) { query, selectedFilter, selectedSort ->
+            Triple(query, selectedFilter, selectedSort)
+        }
+
     private val filterControlsFlow =
         combine(
-            searchQuery,
-            filter,
-            sort,
+            queryFilterSortFlow,
+            viewMode,
             selectedBookcaseId,
             feedbackEvent
-        ) { query, selectedFilter, selectedSort, bookcaseId, event ->
+        ) { (query, selectedFilter, selectedSort), mode, bookcaseId, event ->
             LibraryControlState(
                 searchQuery = query,
                 filter = selectedFilter,
                 sort = selectedSort,
+                viewMode = mode,
                 selectedBookcaseId = bookcaseId,
                 feedbackEvent = event
             )
@@ -174,7 +181,7 @@ class LibraryViewModel(
                 searchQuery = controls.searchQuery,
                 filter = controls.filter,
                 sort = controls.sort,
-                viewMode = prefs.libraryViewMode,
+                viewMode = controls.viewMode,
                 shelvesViewStyle = prefs.shelvesViewStyle,
                 defaultShelfLabel = prefs.defaultShelfLabel,
                 catalogResults = results,
@@ -188,7 +195,7 @@ class LibraryViewModel(
         )
 
     init {
-        // Lazily cache each cover's dominant color (used for 3D spines) without blocking the UI.
+        // Lazily cache each cover's dominant color (used for spines) without blocking the UI.
         viewModelScope.launch {
             repository
                 .observeAllBooks()
@@ -208,18 +215,12 @@ class LibraryViewModel(
         filter.value = selected
     }
 
-    fun toggleFilter(target: LibraryFilter) {
-        filter.value = if (filter.value == target) LibraryFilter.ALL else target
-    }
-
     fun onSortChange(selected: LibrarySort) {
         sort.value = selected
     }
 
     fun onViewModeChange(mode: LibraryViewMode) {
-        viewModelScope.launch {
-            preferencesRepository.setLibraryViewMode(mode)
-        }
+        viewMode.value = mode
     }
 
     fun onShelvesViewStyleChange(style: ShelfViewStyle) {
@@ -294,22 +295,13 @@ class LibraryViewModel(
     fun deleteBookWithUndo(book: Book) {
         viewModelScope.launch {
             repository.deleteBook(book.id)
-            feedbackEvent.value = LibraryFeedbackEvent.BooksDeleted(listOf(book))
+            feedbackEvent.value = LibraryFeedbackEvent.BookDeleted(book)
         }
     }
 
-    fun deleteBooksWithUndo(books: List<Book>) {
-        if (books.isEmpty()) return
+    fun restoreDeletedBook(book: Book) {
         viewModelScope.launch {
-            repository.deleteBooks(books.map { it.id })
-            feedbackEvent.value = LibraryFeedbackEvent.BooksDeleted(books)
-        }
-    }
-
-    fun restoreDeletedBooks(books: List<Book>) {
-        if (books.isEmpty()) return
-        viewModelScope.launch {
-            repository.restoreBooks(books)
+            repository.restoreBook(book)
         }
     }
 

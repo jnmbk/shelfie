@@ -61,7 +61,7 @@ fun BookCoverThumbnail(
 }
 
 @Composable
-fun BookCoverFill(title: String, coverUrl: String?, modifier: Modifier = Modifier, cornerRadius: Dp = 8.dp) {
+private fun BookCoverFill(title: String, coverUrl: String?, modifier: Modifier = Modifier, cornerRadius: Dp = 8.dp) {
     val shape = RoundedCornerShape(cornerRadius)
     Box(
         modifier = modifier.clip(shape)

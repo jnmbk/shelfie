@@ -191,29 +191,15 @@ class LibraryRepository(
         )
     }
 
-    suspend fun restoreBooks(books: List<Book>) {
-        if (books.isEmpty()) return
+    suspend fun restoreBook(book: Book) {
         writeMutex.withLock {
-            bookDao.upsertAll(books.map { BookEntity.fromDomain(it) })
+            bookDao.upsert(BookEntity.fromDomain(book))
         }
     }
 
     suspend fun deleteBook(bookId: Long) {
         writeMutex.withLock {
             bookDao.deleteById(bookId)
-        }
-    }
-
-    suspend fun deleteBooks(bookIds: List<Long>) {
-        if (bookIds.isEmpty()) return
-        writeMutex.withLock {
-            bookDao.deleteByIds(bookIds)
-        }
-    }
-
-    suspend fun updateBookStatus(bookId: Long, status: BookStatus) {
-        writeMutex.withLock {
-            bookDao.updateStatus(bookId, status.name)
         }
     }
 
