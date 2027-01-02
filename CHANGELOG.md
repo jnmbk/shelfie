@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.9](https://github.com/jnmbk/shelfie/compare/v0.1.8...v0.1.9) (2027-01-02)
+
+
+### Features
+
+* **library:** make Shelves default first tab, remove Covers tab and dead code ([b53c715](https://github.com/jnmbk/shelfie/commit/b53c715ea8fd6e59f1349731abd9b3e983275a59))
+
 ## [0.1.8](https://github.com/jnmbk/shelfie/compare/v0.1.7...v0.1.8) (2027-01-01)
 
 
